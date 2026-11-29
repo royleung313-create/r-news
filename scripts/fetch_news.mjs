@@ -1550,16 +1550,70 @@ async function main() {
     return allHits >= 4;
   };
 
+ // 分類歸位（體育／娛樂）＋ 棒球限額 ＋ 同藝人防洗版
+  const SPORTS_BODY_RE = /【\s*Now\s*Sports\s*】/i;
+  const SPORTS_TITLE_RE = /英超|歐聯|歐霸|西甲|意甲|德甲|法甲|港超|世界盃|NBA|NBL|CBA|壁球|網球|羽毛球|桌球|劍擊|七欖|馬拉松|大滿貫|\bF1\b|一級方程式|曼聯|曼城|阿仙奴|利物浦|車路士|熱刺|巴塞|皇馬|愛華頓|金州勇士|湖人|香港金牛|稱王封后|衛冕首擊/i;
+  const SPORTS_URL_RE = /\/sports(\/|$|\?)|即時體育|\/體育\//i;
+
+  const ENT_BODY_RE = /【\s*Viu\s*】|參選港姐|加入TVB|無綫電視|年度人氣歌手|突破藝人|人氣海外藝人/i;
+  const ENT_TITLE_RE = /港姐|香港小姐|TVB|ViuTV|視帝|視后|影帝|影后|歌王|歌后|演唱會|金像獎|金馬獎|金曲獎|樂壇頒獎禮|人氣歌手|突破藝人|人氣海外藝人|韓團|女團|男團|離巢|拍劇|MIRROR|COLLAR|BLACKPINK|BTS|EXO|i-dle/i;
+  const ENT_URL_RE = /即時娛樂|\/娛樂\/|\/電影\/|\/電視\/|\/韓迷\/|\/眾樂迷\/|\/entertainment\/|\/showbiz\//i;
+
+  const BASEBALL_RE = /MLB|大聯盟|職棒|中職|日職|韓職|棒球|大谷翔平|道奇|洋基|紅襪|費城人|全壘打|投手|打擊率|WBC/i;
+  const GENERIC_PREFIX_RE = /^(香港|本港|全港|內地|中國|大陸|台灣|日本|美國|英國|法國|德國|南韓|韓國|北韓|俄羅|俄烏|烏克|以色|伊朗|加沙|澳大|加拿|歐盟|聯合|警方|警務|政府|特區|特首|立法|行政|財政|海關|消防|入境|醫管|港鐵|九巴|城巴|天文|消委|廉署|金管|證監|機管|房委|教局|大埔|沙田|元朗|屯門|荃灣|葵青|旺角|油麻|尖沙|深水|觀塘|將軍|西貢|中環|金鐘|灣仔|銅鑼|北角|柴灣|九龍|新界|離島|機場|啟德|西九|紅磡|最新|突發|即時|快訊|現場|直擊|獨家|專訪|研究|調查|報告|男子|女子|男童|女童|老翁|老婦|司機|市民|網民|學生|醫生|議員|局長|司長|旅客|港人)/;
+
+  const fixCategory = (it) => {
+    const c = it.category || "港聞";
+    const title = it.title || "";
+    const body = it.body || "";
+    let decodedUrl = "";
+    try { decodedUrl = decodeURIComponent(it.url || it.link || ""); } catch { decodedUrl = it.url || it.link || ""; }
+
+    if (SPORTS_BODY_RE.test(body) || SPORTS_TITLE_RE.test(title) || SPORTS_URL_RE.test(decodedUrl)) {
+      return "體育";
+    }
+    if (c !== "體育" && (ENT_BODY_RE.test(body) || ENT_TITLE_RE.test(title) || ENT_URL_RE.test(decodedUrl))) {
+      return "娛樂";
+    }
+    return c;
+  };
+
+  const getSubjectPrefix = (title) => {
+    const clean = (title || "")
+      .replace(/^[\s「『【\[（(《〈]+/, "")
+      .replace(/^(現場實況|現場直擊|最新|突發|即時|獨家|專訪|快訊|有片|多圖|圖輯|專題)[：:｜|\s]+/, "");
+    const m = clean.match(/^[\u4e00-\u9fff]{2}/);
+    if (!m || GENERIC_PREFIX_RE.test(m[0])) return "";
+    return m[0];
+  };
+
   const sortedAll = sortItemsByTimeDesc(candidateItems);
   const finalCatLimits = { "港聞": 85, "國際": 55, "兩岸": 45, "娛樂": 35, "體育": 35 };
   const finalCatCount = {};
+  const subjectCount = {};
+  let baseballCount = 0;
   const finalItems = [];
   for (const it of sortedAll) {
     if (isSimplifiedArticle(it.title, it.body)) continue;
-    const c = it.category || "港聞";
+    const c = fixCategory(it);
+    const titleBody = (it.title || "") + " " + (it.body || "");
+
+    // 體育區棒球／MLB 最多保留 2 則
+    const isBaseball = c === "體育" && BASEBALL_RE.test(titleBody);
+    if (isBaseball && baseballCount >= 2) continue;
+
+    // 防止單一藝人／人物連續洗版（娛樂同人物最多 1 篇；其他分類同媒體同開頭最多 2 篇）
+    const prefix = getSubjectPrefix(it.title);
+    const subKey = prefix ? (c === "娛樂" ? `ENT:${prefix}` : `${it.sourceName || ""}:${prefix}`) : "";
+    const subLimit = c === "娛樂" ? 1 : 2;
+    if (subKey && (subjectCount[subKey] || 0) >= subLimit) continue;
+
     const limit = finalCatLimits[c] || 40;
     if ((finalCatCount[c] || 0) < limit) {
+      it.category = c;
       finalCatCount[c] = (finalCatCount[c] || 0) + 1;
+      if (isBaseball) baseballCount++;
+      if (subKey) subjectCount[subKey] = (subjectCount[subKey] || 0) + 1;
       finalItems.push(it);
       if (finalItems.length >= MAX_TOTAL_NEWS) break;
     }
