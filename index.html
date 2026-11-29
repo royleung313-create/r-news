@@ -108,7 +108,7 @@
     .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .card-tags-left { display: flex; align-items: center; gap: 6px; }
     .cat-tag { font-size: 12.5px; font-weight: 700; padding: 4px 10px; border-radius: 6px; color: #fff; }
-    .cat-港聞 { background: #b91c1c; } .cat-國際 { background: #1d5b8c; } .cat-兩岸 { background: #0f766e; } .cat-娛樂 { background: #7e22ce; } .cat-體育 { background: #15803d; }
+    .cat-港聞 { background: #b91c1c; } .cat-國際 { background: #1d5b8c; } .cat-兩岸 { background: #0f766e; } .cat-娛樂 { background: #7e22ce; } .cat-體育 { background: #15803d; } .cat-財經 { background: #b45309; }
     .breaking-pill { font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3; }
     body.dark-mode .breaking-pill { background: #3b131b; color: #fda4af; border-color: #881337; }
     .card-time { font-size: 13px; color: var(--text-muted); }
@@ -194,6 +194,7 @@
       <button class="tab-btn" data-cat="兩岸" onclick="filterCategory('兩岸', this)">🇨🇳🇹🇼 兩岸</button>
       <button class="tab-btn" data-cat="娛樂" onclick="filterCategory('娛樂', this)">🎬 娛樂</button>
       <button class="tab-btn" data-cat="體育" onclick="filterCategory('體育', this)">⚽ 體育</button>
+      <button class="tab-btn" data-cat="財經" onclick="filterCategory('財經', this)">📈 財經</button>
     </nav>
 
     <main class="news-grid" id="newsGrid">
@@ -234,6 +235,13 @@
         <h3>🌍 國際外電（自動繁中翻譯）</h3>
         <div class="footer-sources">
           <span>BBC News</span><span>路透社 Reuters</span>
+        </div>
+      </div>
+
+      <div class="footer-section">
+        <h3>📈 財經及新股專線</h3>
+        <div class="footer-sources">
+          <span>信報財經新聞</span>
         </div>
       </div>
 
@@ -303,12 +311,19 @@
         </div>
       </div>
 
+      <div class="footer-section">
+        <h3>📈 財經及新股專線</h3>
+        <div class="footer-sources">
+          <span>信報財經新聞</span>
+        </div>
+      </div>
+
       <div class="footer-divider"></div>
 
       <div class="footer-bottom">
         <p>本站提供無廣告純文字導讀與重點摘要，相片及影片版權歸原媒體所有。點擊右上角「更新時間按鈕」即可隨時拉取最新同步消息。</p>
         <div class="about-ver-row">
-          <span class="about-ver-tag" id="aboutVerTag">ver 2.7</span>
+          <span class="about-ver-tag" id="aboutVerTag">ver 2.8</span>
         </div>
       </div>
     </div>
@@ -322,7 +337,7 @@
         <button class="modal-close" onclick="closeStatusModal()">✕</button>
       </div>
       <h2 class="modal-title" style="font-size:20px;">本次各媒體抓取健康狀態</h2>
-     <div class="modal-meta" id="statusMeta"></div>
+      <div class="modal-meta" id="statusMeta"></div>
       <div class="force-crawl-box">
         <button class="force-crawl-btn" id="forceCrawlBtn" onclick="triggerForceCrawl()">🚀 強制後台重抓最新新聞</button>
         <div class="force-crawl-hint" id="forceCrawlHint"></div>
@@ -336,7 +351,7 @@
     const PAGE_SIZE = 60;
     const AUTO_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
 
-    let NEWS_STATE = { version: "ver 2.7", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
+    let NEWS_STATE = { version: "ver 2.8", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
     let currentCategory = "全部";
     let visibleCount = PAGE_SIZE;
     let lastFetchedAtMs = 0;
@@ -403,7 +418,7 @@
         lastFetchedAtMs = Date.now();
         if (isManual) visibleCount = PAGE_SIZE;
 
-        const rawVer = (NEWS_STATE.version || "ver 2.7").replace(/^v(?=\d)/i, "ver ");
+        const rawVer = (NEWS_STATE.version || "ver 2.8").replace(/^v(?=\d)/i, "ver ");
         const aboutVerEl = document.getElementById("aboutVerTag");
         if (aboutVerEl) aboutVerEl.textContent = rawVer;
 
