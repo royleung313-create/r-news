@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
 const APP_VERSION = "ver 2.8";
-const MAX_TOTAL_NEWS = 250;
+const MAX_TOTAL_NEWS = 280;
 const MAX_NEWS_AGE_MS = 60 * 60 * 60 * 1000;
 const BREAKING_WINDOW_MS = 8 * 60 * 60 * 1000;
 
@@ -164,6 +164,24 @@ function markBreakingNewsItems(items, nowMs) {
   });
 }
 
+function isFinanceContent(title, body) {
+  const t = (title || "").trim();
+  const lead = (body || "").slice(0, 140).trim();
+  const combined = t + " " + lead;
+
+  const strongMarketTitleRe = /(【港股|【新股|港股|恒指|恒生指數|國指|科指|美股|道指|納指|標普|標指|日股|歐股|A股|股市|大市|新股|IPO|暗盤|招股|掛牌|超購|孖展|基石投資|上市|除牌|停牌|復牌|港交所|證監會|金管局|聯儲局|儲局|減息|加息|議息|息口|美債|債息|匯率|滙率|匯價|滙價|外匯|外滙|美匯|日圓|日元|人民幣|離岸價|金價|現貨金|期金|紐約期金|黃金走勢|金市|油價|期油|比特幣|Bitcoin|\bBTC\b|以太幣|以太坊|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|樓市|樓價|新盤|二手樓|蝕讓|筍盤|價單|呎價|按揭|HIBOR|領展|商場|出租率|市值|業績|盈喜|盈警|派息|股息|回購|配股|供股|股價|大行|目標價|通脹|CPI|GDP|PMI|非農|關稅|財赤|定存|存息|銀債|綠債|ETF|併購|融資|估值)/i;
+  const nonFinanceNoiseRe = /(天氣報告|天晴乾燥|最高氣溫|最低氣溫|天文台|頭班車|延綫|道岔|棚網|棚架|火警|火災|起火|工廈|食環署|工會會務|婚姻矛盾|偷食|義工|共創明Teen|航天員|空間站|神舟|九合一|縣市首長|市長寶座|選舉|連任|輪任總理|政局|黨魁|內閣|停火|恐襲|空襲|導彈|槍擊|謀殺|墮樓|燒炭|車禍)/i;
+
+  if (nonFinanceNoiseRe.test(t) && !/(港股|美股|恒指|新股|IPO|金價|油價|匯率|比特幣|減息|加息|關稅)/i.test(t)) {
+    return false;
+  }
+  if (strongMarketTitleRe.test(t)) return true;
+  if (!nonFinanceNoiseRe.test(combined) && /(港股|恒指|美股|道指|納指|新股|IPO|暗盤|聯儲局|減息|加息|金價|現貨金|期金|匯率|滙率|比特幣|加密貨幣|樓市|新盤|二手樓|按揭|業績|上市|市值)/i.test(lead)) {
+    return true;
+  }
+  return false;
+}
+
 function smartCorrectCategory(defaultCat, title, body, xmlCategoryText, sourceName) {
   const t = (title || "").trim();
   const lead = (body || "").slice(0, 180).trim();
@@ -176,7 +194,7 @@ function smartCorrectCategory(defaultCat, title, body, xmlCategoryText, sourceNa
   if (xmlCat) {
     if (/(體育|足球|籃球|運動)/.test(xmlCat)) cat = "體育";
     else if (/(娛樂|Showbiz|星蹤)/.test(xmlCat)) cat = "娛樂";
-    else if (!isTwSource && /(財經|金融|股市|新股|地產|樓市|經濟)/.test(xmlCat)) cat = "財經";
+    else if (!isTwSource && /(財經|金融|股市|新股|地產|樓市)/.test(xmlCat)) cat = "財經";
     else if (/(國際|世界|環球)/.test(xmlCat)) cat = "國際";
     else if (/(中國|兩岸|台灣|澳門|大中華)/.test(xmlCat)) cat = "兩岸";
     else if (/(港聞|本地|社會|政情)/.test(xmlCat)) cat = "港聞";
@@ -184,9 +202,10 @@ function smartCorrectCategory(defaultCat, title, body, xmlCategoryText, sourceNa
 
   if (isSportsContent(t, lead)) return "體育";
 
-  const strongFinanceRegex = /(【港股|【新股|港股|恒指|恒生指數|科指|美股|道指|納指|標普|標指|新股|IPO|暗盤|招股|掛牌|超購|基石投資|港交所|證監會|金管局|聯儲局|減息|加息|議息|美債|匯率|滙率|匯價|滙價|金價|現貨金|期金|紐約期金|黃金走勢|國際油價|比特幣|Bitcoin|\bBTC\b|以太幣|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|樓市|樓價|新盤|二手樓|蝕讓|按揭|HIBOR)/i;
-  if (!isTwSource && cat !== "娛樂" && cat !== "體育" && (cat === "財經" || strongFinanceRegex.test(combined))) {
-    return "財經";
+  if (!isTwSource && cat !== "娛樂" && cat !== "體育") {
+    if (isFinanceContent(t, lead)) return "財經";
+    if (sourceName === "RTHK財經" && !/(天氣|火警|選舉|車禍|墮樓|謀殺)/.test(t)) return "財經";
+    if (cat === "財經") cat = "港聞";
   }
 
   const hasMacauMention = /(澳門|司警|治安警|新口岸|路氹|氹仔|濠江|拱北|橫琴)/.test(combined);
@@ -222,6 +241,7 @@ function smartCorrectCategory(defaultCat, title, body, xmlCategoryText, sourceNa
 
   return cat;
 }
+
 function normalizeDisplaySourceName(sourceName, finalCategory) {
   if (!sourceName) return "";
   if ((sourceName === "體壇及港隊" || sourceName === "足球焦點" || sourceName === "NBA 戰報") && finalCategory !== "體育") {
@@ -233,8 +253,17 @@ function normalizeDisplaySourceName(sourceName, finalCategory) {
   if (sourceName === "Now 國際" && finalCategory !== "國際") {
     return "Now 新聞";
   }
-  if ((sourceName === "有線國際" && finalCategory !== "國際") || (sourceName === "有線兩岸" && finalCategory !== "兩岸")) {
+  if (sourceName === "Now 財經" && finalCategory !== "財經") {
+    return "Now 新聞";
+  }
+  if ((sourceName === "有線國際" && finalCategory !== "國際") || (sourceName === "有線兩岸" && finalCategory !== "兩岸") || (sourceName === "有線財經" && finalCategory !== "財經")) {
     return "有線新聞";
+  }
+  if (sourceName === "香港01財經" && finalCategory !== "財經") {
+    return "香港01";
+  }
+  if (sourceName === "RTHK財經" && finalCategory !== "財經") {
+    return "RTHK本地";
   }
   return sourceName;
 }
@@ -286,14 +315,14 @@ function getNewsSourcesConfig() {
     { category: "體育", sourceName: "NBA 戰報", statGroup: "香港01", url: "https://www.bing.com/news/search?q=NBA+site:hk01.com&setmkt=zh-HK&format=rss", maxCount: 6, priority: 12 },
     { category: "體育", sourceName: "體壇及港隊", statGroup: "香港01", url: "https://www.bing.com/news/search?q=(%E6%B8%AF%E9%9A%8A+OR+%E5%BC%B5%E5%AE%B6%E6%9C%97+OR+%E4%BD%95%E8%A9%A9%E8%93%93+OR+%E7%B6%B2%E7%90%83+OR+F1+OR+%E7%BE%BD%E6%AF%9B%E7%90%83+OR+%E6%A1%8C%E7%90%83)+site:hk01.com&setmkt=zh-HK&format=rss", maxCount: 6, priority: 11 },
     { category: "體育", sourceName: "自由體育", statGroup: "自由時報", url: "https://news.ltn.com.tw/rss/sports.xml", maxCount: 5, priority: 9 },
-   { category: "體育", sourceName: "RTHK體育", statGroup: "香港電台", url: "https://rthk.hk/rthk/news/rss/c_expressnews_csport.xml", maxCount: 4, priority: 6 },
+    { category: "體育", sourceName: "RTHK體育", statGroup: "香港電台", url: "https://rthk.hk/rthk/news/rss/c_expressnews_csport.xml", maxCount: 4, priority: 6 },
 
     // 📈 財經（本地財經頻道 ＋ 信報財經新聞專線）
-    { category: "財經", sourceName: "信報財經新聞", statGroup: "信報財經新聞", url: "https://news.google.com/rss/search?q=site:hkej.com+(港股+OR+新股+OR+IPO+OR+暗盤+OR+美股+OR+金價+OR+匯率+OR+比特幣)+when:1d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 8, priority: 13 },
-    { category: "財經", sourceName: "信報財經新聞", statGroup: "信報財經新聞", url: "https://www.bing.com/news/search?q=site:hkej.com+(財經+OR+港股+OR+美股+OR+新股+OR+金價+OR+匯率)&setmkt=zh-HK&format=rss", maxCount: 6, priority: 12 },
-    { category: "財經", sourceName: "Now 財經", statGroup: "Now 新聞", url: "https://www.bing.com/news/search?q=site:news.now.com+(財經+OR+港股+OR+美股+OR+新股+OR+金價)&setmkt=zh-HK&format=rss", maxCount: 8, priority: 12 },
-    { category: "財經", sourceName: "Now 財經", statGroup: "Now 新聞", url: "https://news.google.com/rss/search?q=site:news.now.com+(財經+OR+港股+OR+IPO+OR+新股)+when:1d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 6, priority: 11 },
-    { category: "財經", sourceName: "有線財經", statGroup: "有線新聞", url: "https://www.bing.com/news/search?q=site:i-cable.com+(財經+OR+港股+OR+美股+OR+新股+OR+金價)&setmkt=zh-HK&format=rss", maxCount: 6, priority: 11 },
+    { category: "財經", sourceName: "信報財經新聞", statGroup: "信報財經新聞", url: "https://news.google.com/rss/search?q=site:hkej.com+(港股+OR+恒指+OR+新股+OR+IPO+OR+暗盤+OR+美股+OR+金價+OR+匯率+OR+比特幣)+when:1d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 8, priority: 13 },
+    { category: "財經", sourceName: "信報財經新聞", statGroup: "信報財經新聞", url: "https://www.bing.com/news/search?q=site:hkej.com+(港股+OR+美股+OR+新股+OR+IPO+OR+金價+OR+匯率+OR+恒指+OR+聯儲局)&setmkt=zh-HK&format=rss", maxCount: 6, priority: 12 },
+    { category: "財經", sourceName: "Now 財經", statGroup: "Now 新聞", url: "https://www.bing.com/news/search?q=site:finance.now.com+(港股+OR+美股+OR+新股+OR+IPO+OR+金價+OR+匯率+OR+恒指)&setmkt=zh-HK&format=rss", maxCount: 8, priority: 12 },
+    { category: "財經", sourceName: "Now 財經", statGroup: "Now 新聞", url: "https://news.google.com/rss/search?q=site:finance.now.com+when:1d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 6, priority: 11 },
+    { category: "財經", sourceName: "有線財經", statGroup: "有線新聞", url: "https://www.bing.com/news/search?q=site:i-cable.com+(港股+OR+美股+OR+新股+OR+IPO+OR+金價+OR+匯率+OR+恒指)&setmkt=zh-HK&format=rss", maxCount: 6, priority: 11 },
     { category: "財經", sourceName: "香港01財經", statGroup: "香港01", url: "https://www.bing.com/news/search?q=site:hk01.com+(港股+OR+美股+OR+IPO+OR+新股+OR+金價+OR+匯率+OR+比特幣)&setmkt=zh-HK&format=rss", maxCount: 8, priority: 11 },
     { category: "財經", sourceName: "RTHK財經", statGroup: "香港電台", url: "https://rthk.hk/rthk/news/rss/c_expressnews_cfinance.xml", maxCount: 8, priority: 10 }
   ];
@@ -835,6 +864,12 @@ function extractCleanPTags(htmlBlock, articleTitle, maxParas) {
 function stripVideoFallbackNoise(text) {
   if (!text) return "";
   return text
+    .replace(/除以下公眾假期外，其餘日子照常出刊[：:]?\s*/g, "")
+    .replace(/休刊日[：:][^\n]*\n?/g, "")
+    .replace(/《信報》網上版及流動版於休刊日[^\n]*\n?/g, "")
+    .replace(/©\s*Now\s*TV\s*Limited[\s\S]*$/gi, "")
+    .replace(/繼續訪問\/使用本網站，即表示閣下同意其使用cookies[\s\S]*$/gi, "")
+    .replace(/要了解更多有關閣下如何管理cookies設置[\s\S]*$/gi, "")
     .replace(/^[^\n]{0,140}（[^）]{1,35}(?:提供|翻攝|攝)）\s*(?=〔記者)/g, "")
     .replace(/為達最佳瀏覽效果，建議使用[^\n]*瀏覽器。?/g, "")
     .replace(/不用抽\s*不用搶[^\n]*按我看活動辦法/g, "")
@@ -860,8 +895,8 @@ function stripVideoFallbackNoise(text) {
     .replace(/圖片來源：[^\n]+\s*圖片說明：[^\n]+/g, "")
     .replace(/^圖片來源：[^\n]+$/gm, "")
     .replace(/^圖片說明：[^\n]+$/gm, "")
-    .replace(/^Image source,[^\n]+$/gim, "")
-    .replace(/^Image caption,[^\n]+$/gim, "")
+    .replace(/^Image source,[^\n]+$/gm, "")
+    .replace(/^Image caption,[^\n]+$/gm, "")
     .replace(/^[\s.…·•\-—?]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -877,6 +912,8 @@ function isVideoProgramTitle(title) {
 function isSystemErrorNoise(text) {
   if (!text) return false;
   const errKeywords = [
+    "除以下公眾假期外", "休刊日：逢周日", "休刊日:", "網上版及流動版於休刊日",
+    "即表示閣下同意其使用cookies", "管理cookies設置", "Now TV Limited",
     "今集為大家Follow-Up", "今集為大家", "今集同大家", "請留意今集",
     "詳盡報道本地時事、大中華消息", "國際局勢等新聞，緊貼最新熱話",
     "To view this video please enable JavaScript", "supports HTML5 video",
@@ -895,6 +932,8 @@ function isBoilerplateParagraph(text) {
   if (isSystemErrorNoise(text)) return true;
   if (/\?{4,}/.test(text) || /https?:\/\/t\.co\//.test(text)) return true;
   const junk = [
+    "除以下公眾假期外", "休刊日：逢周日", "休刊日:", "網上版及流動版於休刊日",
+    "即表示閣下同意其使用cookies", "管理cookies設置", "Now TV Limited",
     "今集為大家", "今集同大家", "詳盡報道本地時事", "緊貼最新熱話",
     "版權所有，不得轉載", "未經授權，不得轉載", "立即下載App", "下載《香港01》App",
     "訂閱電子報", "Privacy Policy", "Terms of Use", "All rights reserved",
@@ -1565,7 +1604,7 @@ async function main() {
     return allHits >= 4;
   };
 
- // 分類歸位（體育／娛樂／財經）＋ 棒球／樓市／加密貨幣限額 ＋ 同主體防洗版
+  // 分類歸位（體育／娛樂／財經）＋ 棒球／樓市／加密貨幣限額 ＋ 同主體防洗版
   const SPORTS_BODY_RE = /【\s*Now\s*Sports\s*】/i;
   const SPORTS_TITLE_RE = /英超|歐聯|歐霸|西甲|意甲|德甲|法甲|港超|世界盃|NBA|NBL|CBA|壁球|網球|羽毛球|桌球|劍擊|七欖|馬拉松|大滿貫|\bF1\b|一級方程式|曼聯|曼城|阿仙奴|利物浦|車路士|熱刺|巴塞|皇馬|愛華頓|金州勇士|湖人|香港金牛|稱王封后|衛冕首擊/i;
   const SPORTS_URL_RE = /\/sports(\/|$|\?)|即時體育|\/體育\//i;
@@ -1574,10 +1613,7 @@ async function main() {
   const ENT_TITLE_RE = /港姐|香港小姐|TVB|ViuTV|視帝|視后|影帝|影后|歌王|歌后|演唱會|金像獎|金馬獎|金曲獎|樂壇頒獎禮|人氣歌手|突破藝人|人氣海外藝人|韓團|女團|男團|離巢|拍劇|MIRROR|COLLAR|BLACKPINK|BTS|EXO|i-dle/i;
   const ENT_URL_RE = /即時娛樂|\/01TV\/|\/01娛樂\/|\/娛樂新聞\/|\/娛樂\/|\/電影\/|\/電視\/|\/韓迷\/|\/眾樂迷\/|\/entertainment\/|\/showbiz\//i;
 
-  const FIN_TITLE_RE = /【港股|【新股|港股|恒指|恒生指數|科指|美股|道指|納指|標普|標指|新股|IPO|暗盤|招股|掛牌|超購|基石投資|港交所|證監會|金管局|聯儲局|減息|加息|議息|美債|匯率|滙率|匯價|滙價|金價|現貨金|期金|紐約期金|黃金走勢|國際油價|比特幣|Bitcoin|\bBTC\b|以太幣|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|樓市|樓價|新盤|二手樓|蝕讓|按揭|HIBOR/i;
-  const FIN_URL_RE = /hkej\.com|\/finance(\/|$|\?)|\/財經\/|\/財經快訊\/|\/地產樓市\/|\/地產\//i;
   const TW_SRC_RE = /(三立|壹蘋|壹電視|自由|中央社)/;
-
   const BASEBALL_RE = /MLB|大聯盟|職棒|中職|日職|韓職|棒球|大谷翔平|道奇|洋基|紅襪|費城人|全壘打|投手|打擊率|WBC/i;
   const PROPERTY_RE = /樓市|樓價|新盤|二手樓|蝕讓|筍盤|價單|屋苑|呎價|睇樓|地產代理|豪宅|銀主盤|撻訂|私樓|中原地產|美聯物業|利嘉閣|香港置業/i;
   const CRYPTO_RE = /比特幣|Bitcoin|\bBTC\b|以太幣|以太坊|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|狗狗幣|幣安|Binance|Coinbase/i;
@@ -1598,11 +1634,14 @@ async function main() {
     if (c !== "體育" && (ENT_BODY_RE.test(body) || ENT_TITLE_RE.test(title) || ENT_URL_RE.test(decodedUrl))) {
       return "娛樂";
     }
-    if (!isTw && c !== "體育" && c !== "娛樂" && (c === "財經" || FIN_TITLE_RE.test(title) || FIN_URL_RE.test(decodedUrl))) {
-      return "財經";
+    if (!isTw && c !== "體育" && c !== "娛樂") {
+      if (isFinanceContent(title, body)) return "財經";
+      if (srcName === "RTHK財經" && !/(天氣|火警|選舉|車禍|墮樓|謀殺)/.test(title)) return "財經";
     }
-    if (isTw && c === "財經") {
-      return "兩岸";
+    if (c === "財經") {
+      if (/(台灣|台北|新北|高雄|賴清德|蔣萬安|國民黨|民進黨|國台辦|神舟|空間站|中國|北京|澳門)/.test(title)) return "兩岸";
+      if (/(以色列|內塔尼亞胡|美國|特朗普|伊朗|烏克蘭|俄羅斯|英國|法國|德國|日本|南韓|韓國|北韓|巴基斯坦)/.test(title)) return "國際";
+      return "港聞";
     }
     return c;
   };
@@ -1626,7 +1665,13 @@ async function main() {
   const finalItems = [];
   for (const it of sortedAll) {
     if (isSimplifiedArticle(it.title, it.body)) continue;
+    it.body = cleanTruncatedTail(stripVideoFallbackNoise(it.body || ""));
+    if (!it.body || it.body.trim().length < 18 || isSystemErrorNoise(it.body)) continue;
+
     const c = fixCategory(it);
+    // 信報專線只留真正財經稿，非財經稿直接過濾免混入港聞／國際
+    if ((it.statGroup === "信報財經新聞" || it.sourceName === "信報財經新聞") && c !== "財經") continue;
+
     const titleBody = (it.title || "") + " " + (it.body || "");
 
     // 體育區棒球／MLB 最多保留 2 則
@@ -1648,6 +1693,7 @@ async function main() {
     const limit = finalCatLimits[c] || 40;
     if ((finalCatCount[c] || 0) < limit) {
       it.category = c;
+      it.sourceName = normalizeDisplaySourceName(it.sourceName, c);
       finalCatCount[c] = (finalCatCount[c] || 0) + 1;
       if (isBaseball) baseballCount++;
       if (isProperty) propertyCount++;
