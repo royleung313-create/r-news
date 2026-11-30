@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-const APP_VERSION = "ver 2.8";
+const APP_VERSION = "ver 2.9";
 const MAX_TOTAL_NEWS = 280;
 const MAX_NEWS_AGE_MS = 60 * 60 * 60 * 1000;
 const BREAKING_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -9,7 +9,10 @@ const BLACKLIST_KEYWORDS = [
   "大公報", "大公網", "文匯報", "文匯網", "TVB", "無綫新聞", "無線新聞",
   "點新聞", "星島", "巴士的報", "港人講地", "橙新聞", "HKG報", "東方日報", "東網", "on.cc",
   "中天", "TVBS", "中時", "中國時報", "旺報", "聯合報", "聯合新聞網",
-  "新華社", "人民日報", "環球時報", "央視", "觀察者網", "中新社", "中國新聞網"
+  "新華社", "人民日報", "環球時報", "央視", "觀察者網", "中新社", "中國新聞網",
+  "BuzzFeed", "Bored Panda", "boredpanda", "YourTango", "Best Life",
+  "Delish", "Tasting Table", "Eat This, Not That", "Page Six",
+  "dailymail.co.uk", "thesun.co.uk", "mirror.co.uk", "huffpost.com", "parade.com"
 ];
 
 const VIDEO_ONLY_PROGRAMS = [
@@ -169,14 +172,14 @@ function isFinanceContent(title, body) {
   const lead = (body || "").slice(0, 140).trim();
   const combined = t + " " + lead;
 
-  const strongMarketTitleRe = /(【港股|【新股|港股|恒指|恒生指數|國指|科指|美股|道指|納指|標普|標指|日股|歐股|A股|股市|大市|新股|IPO|暗盤|招股|掛牌|超購|孖展|基石投資|上市|除牌|停牌|復牌|港交所|證監會|金管局|聯儲局|儲局|減息|加息|議息|息口|美債|債息|匯率|滙率|匯價|滙價|外匯|外滙|美匯|日圓|日元|人民幣|離岸價|金價|現貨金|期金|紐約期金|黃金走勢|金市|油價|期油|比特幣|Bitcoin|\bBTC\b|以太幣|以太坊|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|樓市|樓價|新盤|二手樓|蝕讓|筍盤|價單|呎價|按揭|HIBOR|領展|商場|出租率|市值|業績|盈喜|盈警|派息|股息|回購|配股|供股|股價|大行|目標價|通脹|CPI|GDP|PMI|非農|關稅|財赤|定存|存息|銀債|綠債|ETF|併購|融資|估值)/i;
-  const nonFinanceNoiseRe = /(天氣報告|天晴乾燥|最高氣溫|最低氣溫|天文台|頭班車|延綫|道岔|棚網|棚架|火警|火災|起火|工廈|食環署|工會會務|婚姻矛盾|偷食|義工|共創明Teen|航天員|空間站|神舟|九合一|縣市首長|市長寶座|選舉|連任|輪任總理|政局|黨魁|內閣|停火|恐襲|空襲|導彈|槍擊|謀殺|墮樓|燒炭|車禍)/i;
+  const strongMarketTitleRe = /(【港股|【新股|港股|恒指|恒生指數|國指|科指|美股|道指|納指|標普|標指|日股|歐股|A股|股市|大市|新股|IPO|暗盤|招股|掛牌|超購|孖展|基石投資|上市|除牌|停牌|復牌|港交所|證監會|金管局|聯儲局|儲局|減息|加息|議息|息口|美債|債息|匯率|滙率|匯價|滙價|外匯|外滙|美匯|日圓|日元|人民幣|離岸價|金價|現貨金|期金|紐約期金|黃金走勢|金市|油價|期油|比特幣|Bitcoin|\bBTC\b|以太幣|以太坊|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|樓市|樓價|新盤|二手樓|蝕讓|筍盤|價單|呎價|按揭|HIBOR|領展|商場|出租率|總市值|市值達|市值逾|市值破|市值重上|市值蒸發|市值縮水|市值飆|市值升|市值跌|公司市值|企業市值|股份市值|港股市值|美股市值|業績|盈喜|盈警|派息|股息|回購|配股|供股|股價|大行|目標價|通脹|CPI|GDP|PMI|非農|關稅|財赤|定存|存息|銀債|綠債|ETF|併購|融資|估值)/i;
+  const nonFinanceNoiseRe = /(天氣報告|天晴乾燥|最高氣溫|最低氣溫|天文台|頭班車|延綫|道岔|棚網|棚架|火警|火災|起火|工廈|食環署|工會會務|婚姻矛盾|偷食|義工|共創明Teen|航天員|空間站|神舟|九合一|縣市首長|市長寶座|選舉|連任|輪任總理|政局|黨魁|內閣|停火|恐襲|空襲|導彈|槍擊|謀殺|墮樓|燒炭|車禍|海關|販毒|藏毒|大麻|冰毒|可卡因|海洛英|氯胺酮|太空油|毒品|走私|私煙|冒牌|檢獲|拘捕|被捕|提堂|裁判法院|區域法院|高等法院|判囚|罪成|騙案|詐騙|洗黑錢|劫案|行劫|盜竊|爆竊|傷人|襲擊)/i;
 
   if (nonFinanceNoiseRe.test(t) && !/(港股|美股|恒指|新股|IPO|金價|油價|匯率|比特幣|減息|加息|關稅)/i.test(t)) {
     return false;
   }
   if (strongMarketTitleRe.test(t)) return true;
-  if (!nonFinanceNoiseRe.test(combined) && /(港股|恒指|美股|道指|納指|新股|IPO|暗盤|聯儲局|減息|加息|金價|現貨金|期金|匯率|滙率|比特幣|加密貨幣|樓市|新盤|二手樓|按揭|業績|上市|市值)/i.test(lead)) {
+  if (!nonFinanceNoiseRe.test(combined) && /(港股|恒指|美股|道指|納指|新股|IPO|暗盤|聯儲局|減息|加息|金價|現貨金|期金|匯率|滙率|比特幣|加密貨幣|樓市|新盤|二手樓|按揭|業績|上市|總市值|市值達|市值逾|市值破|市值重上|市值蒸發|市值縮水|公司市值|企業市值|股份市值)/i.test(lead)) {
     return true;
   }
   return false;
@@ -287,7 +290,8 @@ function getNewsSourcesConfig() {
 
     // 🌍 國際
     { category: "國際", sourceName: "BBC News", statGroup: "BBC News", url: "https://feeds.bbci.co.uk/news/world/rss.xml", maxCount: 10, priority: 13, needTranslate: true },
-    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://news.google.com/rss/search?q=site:news.yahoo.com+Reuters+world+when:1d&hl=en-US&gl=US&ceid=US:en", maxCount: 6, priority: 13, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://news.google.com/rss/search?q=site:reuters.com/world+when:1d&hl=en-US&gl=US&ceid=US:en", maxCount: 6, priority: 13, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://news.google.com/rss/search?q=site:news.yahoo.com+(%22By+Reuters%22+OR+%22(Reuters)%22)+world+when:1d&hl=en-US&gl=US&ceid=US:en", maxCount: 5, priority: 13, needTranslate: true },
     { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://www.bing.com/news/search?q=site:reuters.com+world&setmkt=en-US&format=rss", maxCount: 5, priority: 13, needTranslate: true },
     { category: "國際", sourceName: "Now 國際", statGroup: "Now 新聞", url: "https://www.bing.com/news/search?q=site:news.now.com+%E5%9C%8B%E9%9A%9B&setmkt=zh-HK&format=rss", maxCount: 6, priority: 10 },
     { category: "國際", sourceName: "自由國際", statGroup: "自由時報", url: "https://news.ltn.com.tw/rss/world.xml", maxCount: 5, priority: 8 },
@@ -318,8 +322,8 @@ function getNewsSourcesConfig() {
     { category: "體育", sourceName: "RTHK體育", statGroup: "香港電台", url: "https://rthk.hk/rthk/news/rss/c_expressnews_csport.xml", maxCount: 4, priority: 6 },
 
     // 📈 財經（本地財經頻道 ＋ 信報財經新聞專線）
-    { category: "財經", sourceName: "信報財經新聞", statGroup: "信報財經新聞", url: "https://news.google.com/rss/search?q=site:hkej.com+(港股+OR+恒指+OR+新股+OR+IPO+OR+暗盤+OR+美股+OR+金價+OR+匯率+OR+比特幣)+when:1d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 8, priority: 13 },
-    { category: "財經", sourceName: "信報財經新聞", statGroup: "信報財經新聞", url: "https://www.bing.com/news/search?q=site:hkej.com+(港股+OR+美股+OR+新股+OR+IPO+OR+金價+OR+匯率+OR+恒指+OR+聯儲局)&setmkt=zh-HK&format=rss", maxCount: 6, priority: 12 },
+    { category: "財經", sourceName: "信報財經新聞", statGroup: "信報財經新聞", url: "https://news.google.com/rss/search?q=site:hkej.com/instantnews+(港股+OR+恒指+OR+新股+OR+IPO+OR+暗盤+OR+美股+OR+金價+OR+匯率+OR+比特幣)+when:1d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 8, priority: 13 },
+    { category: "財經", sourceName: "信報財經新聞", statGroup: "信報財經新聞", url: "https://www.bing.com/news/search?q=site:hkej.com/instantnews+(港股+OR+美股+OR+新股+OR+IPO+OR+金價+OR+匯率+OR+恒指+OR+聯儲局)&setmkt=zh-HK&format=rss", maxCount: 6, priority: 12 },
     { category: "財經", sourceName: "Now 財經", statGroup: "Now 新聞", url: "https://www.bing.com/news/search?q=site:finance.now.com+(港股+OR+美股+OR+新股+OR+IPO+OR+金價+OR+匯率+OR+恒指)&setmkt=zh-HK&format=rss", maxCount: 8, priority: 12 },
     { category: "財經", sourceName: "Now 財經", statGroup: "Now 新聞", url: "https://news.google.com/rss/search?q=site:finance.now.com+when:1d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 6, priority: 11 },
     { category: "財經", sourceName: "有線財經", statGroup: "有線新聞", url: "https://www.bing.com/news/search?q=site:i-cable.com+(港股+OR+美股+OR+新股+OR+IPO+OR+金價+OR+匯率+OR+恒指)&setmkt=zh-HK&format=rss", maxCount: 6, priority: 11 },
@@ -568,9 +572,11 @@ function parseRssXml(xmlText, srcConfig, nowMs) {
 
     link = ensureSafeUrl(unwrapRedirectUrl(link));
     title = cleanHeadline(title);
-    if (!title || isVideoProgramTitle(title)) continue;
+    if (!title || isVideoProgramTitle(title) || isClickbaitListicle(title, description)) continue;
     if (!srcConfig.needTranslate && !hasEnoughChinese(title, "")) continue;
     if (link.includes("881903.com") && /(\/program\/|\/my903\/|\/column\/|\/live\/|\/song\/)/i.test(link)) continue;
+    if (link.includes("hkej.com") && /\/dailynews\//i.test(link)) continue;
+    if (srcConfig.statGroup === "路透社 Reuters" && /(BuzzFeed|Bored\s*Panda|YourTango|Delish|Tasting\s*Table|Parade|Page\s*Six|Best\s*Life|HuffPost)/i.test(rawItem)) continue;
 
     const urlDateMatch = link.match(/\/(202\d)(\d{2})(\d{2})\//);
     if (urlDateMatch) {
@@ -722,6 +728,20 @@ async function enrichArticlesDeepContent(items, nowMs) {
     const item = items[targets[i].index];
     const html = res.text;
 
+    if (item.link.includes("hkej.com") && (/\/dailynews\//i.test(item.link) || /閱讀全文請先登入或訂閱|（節錄）全文共/.test(html))) {
+      item._rejectArticle = true;
+      return;
+    }
+
+    if (item.statGroup === "路透社 Reuters" && item.link.includes("yahoo.com")) {
+      const hasJunkProvider = /(BuzzFeed|Bored\s*Panda|YourTango|Delish|Tasting\s*Table|Parade|Page\s*Six|Best\s*Life|HuffPost|Daily\s*Mail)/i.test(html);
+      const hasReutersCredit = /"name"\s*:\s*"Reuters"/i.test(html) || /\bBy\s+Reuters\b/i.test(html) || /\(Reuters\)/i.test(html);
+      if (hasJunkProvider || !hasReutersCredit) {
+        item._rejectArticle = true;
+        return;
+      }
+    }
+
     const realTs = extractRealPublishTimestamp(html, nowMs);
     if (realTs) {
       item.timestamp = realTs;
@@ -864,9 +884,13 @@ function extractCleanPTags(htmlBlock, articleTitle, maxParas) {
 function stripVideoFallbackNoise(text) {
   if (!text) return "";
   return text
+    .replace(/^(?:首次上稿\s*\d{2,4}[-/]\d{1,2}(?:[-/]\d{1,2})?\s*\d{1,2}:\d{2}\s*)?(?:更新時間\s*\d{2,4}[-/]\d{1,2}(?:[-/]\d{1,2})?\s*\d{1,2}:\d{2}\s*)+/gm, "")
+    .replace(/^首次上稿\s*\d{2,4}[-/]\d{1,2}(?:[-/]\d{1,2})?\s*\d{1,2}:\d{2}\s*/gm, "")
     .replace(/除以下公眾假期外，其餘日子照常出刊[：:]?\s*/g, "")
     .replace(/休刊日[：:][^\n]*\n?/g, "")
     .replace(/《信報》網上版及流動版於休刊日[^\n]*\n?/g, "")
+    .replace(/閱讀全文請先登入或訂閱《信報》網上版[\s\S]*$/g, "")
+    .replace(/（節錄）全文共\s*\d+\s*字[\s\S]*$/g, "")
     .replace(/©\s*Now\s*TV\s*Limited[\s\S]*$/gi, "")
     .replace(/繼續訪問\/使用本網站，即表示閣下同意其使用cookies[\s\S]*$/gi, "")
     .replace(/要了解更多有關閣下如何管理cookies設置[\s\S]*$/gi, "")
@@ -909,10 +933,31 @@ function isVideoProgramTitle(title) {
   return VIDEO_ONLY_PROGRAMS.some(prog => t.includes(prog));
 }
 
+function isClickbaitListicle(title, body) {
+  const t = (title || "").trim();
+  const b = (body || "").trim();
+  if (/^\d{1,3}\s+(?:pictures|photos|images|things|facts|ways|reasons|times|people|opinions|fails|moments|signs|mistakes|secrets|jokes|memes|foods|habits|confessions|stories|tweets|posts)\b/i.test(t)) {
+    return true;
+  }
+  if (/^\d{1,3}\s*(?:張|條|個|件|種|大|句|幕).{0,28}(?:照片|相片|觀點|事實|秘密|失敗案例|瞬間|理由|習慣|故事|事情)/.test(t)) {
+    return true;
+  }
+  if (b) {
+    const promoHits = (b.match(/(?:Related:|The Internet Also Found:|Your Daily Brain Teaser:|相關：|相關報導：|網路發現還有：|您的每日腦力訓練：)/gi) || []).length;
+    if (promoHits >= 2) return true;
+    const redditUserLines = (b.match(/^—\s*[a-zA-Z0-9_-]{3,}/gm) || []).length;
+    if (redditUserLines >= 2) return true;
+  }
+  return false;
+}
+
 function isSystemErrorNoise(text) {
   if (!text) return false;
+  if (/^(?:中環解密|社評|紀曉風|獨眼香江|新聞點評)\s*[|｜]\s*202\d年/m.test(text)) return true;
+  if (isClickbaitListicle("", text)) return true;
   const errKeywords = [
     "除以下公眾假期外", "休刊日：逢周日", "休刊日:", "網上版及流動版於休刊日",
+    "閱讀全文請先登入或訂閱", "（節錄）全文共",
     "即表示閣下同意其使用cookies", "管理cookies設置", "Now TV Limited",
     "今集為大家Follow-Up", "今集為大家", "今集同大家", "請留意今集",
     "詳盡報道本地時事、大中華消息", "國際局勢等新聞，緊貼最新熱話",
@@ -931,8 +976,11 @@ function isBoilerplateParagraph(text) {
   if (!text) return true;
   if (isSystemErrorNoise(text)) return true;
   if (/\?{4,}/.test(text) || /https?:\/\/t\.co\//.test(text)) return true;
+  if (/^(?:Related:|The Internet Also Found:|Your Daily Brain Teaser:|相關：|相關報導：|網路發現還有：|您的每日腦力訓練：)/i.test(text.trim())) return true;
+  if (/^(?:中環解密|社評|紀曉風|獨眼香江|新聞點評|評彈|神州觀察|商場如戰場)\s*[|｜]\s*202\d年/.test(text.trim())) return true;
   const junk = [
     "除以下公眾假期外", "休刊日：逢周日", "休刊日:", "網上版及流動版於休刊日",
+    "閱讀全文請先登入或訂閱", "（節錄）全文共",
     "即表示閣下同意其使用cookies", "管理cookies設置", "Now TV Limited",
     "今集為大家", "今集同大家", "詳盡報道本地時事", "緊貼最新熱話",
     "版權所有，不得轉載", "未經授權，不得轉載", "立即下載App", "下載《香港01》App",
@@ -1466,13 +1514,15 @@ async function main() {
   await enrichArticlesDeepContent(candidateItems, nowMs);
 
   candidateItems = candidateItems.filter(item => {
+    if (item._rejectArticle) return false;
     if ((nowMs - item.timestamp) > MAX_NEWS_AGE_MS) return false;
+    if (item.link && item.link.includes("hkej.com") && /\/dailynews\//i.test(item.link)) return false;
     item.title = cleanHeadline(item.title);
     item.body = cleanTruncatedTail(stripVideoFallbackNoise(item.body));
     const bodyText = (item.body || "").trim();
     const titleText = (item.title || "").trim();
 
-    if (isVideoProgramTitle(titleText)) return false;
+    if (isVideoProgramTitle(titleText) || isClickbaitListicle(titleText, bodyText)) return false;
     if (!item.needTranslate && !hasEnoughChinese(titleText, bodyText)) return false;
 
     item.category = smartCorrectCategory(item.category, titleText, bodyText, item.xmlCategory || "", item.sourceName);
@@ -1577,8 +1627,10 @@ async function main() {
       if (!oldItem.timestamp || (nowMs - oldItem.timestamp) > MAX_NEWS_AGE_MS) continue;
       if (oldItem.link && existingLinks.has(oldItem.link)) continue;
       if (oldItem.origTitle && existingOrigTitles.has(oldItem.origTitle)) continue;
-      if (isVideoProgramTitle(oldItem.title)) continue;
-      if (!oldItem.body || isSystemErrorNoise(oldItem.body)) continue;
+      if (oldItem.link && oldItem.link.includes("hkej.com") && /\/dailynews\//i.test(oldItem.link)) continue;
+      oldItem.body = cleanTruncatedTail(stripVideoFallbackNoise(oldItem.body || ""));
+      if (isVideoProgramTitle(oldItem.title) || isClickbaitListicle(oldItem.title, oldItem.body)) continue;
+      if (!oldItem.body || oldItem.body.trim().length < 18 || isSystemErrorNoise(oldItem.body)) continue;
       if (oldItem.body.trim() === (oldItem.title || "").trim()) continue;
       if (oldItem.needTranslate) {
         if (!oldItem.isTranslated || !/[\u4e00-\u9fa5]{3,}/.test(oldItem.title || "")) continue;
