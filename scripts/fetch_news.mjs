@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-const APP_VERSION = "ver 2.9";
+const APP_VERSION = "ver 2.9.1";
 const MAX_TOTAL_NEWS = 280;
 const MAX_NEWS_AGE_MS = 60 * 60 * 60 * 1000;
 const BREAKING_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -290,9 +290,9 @@ function getNewsSourcesConfig() {
 
     // 🌍 國際
     { category: "國際", sourceName: "BBC News", statGroup: "BBC News", url: "https://feeds.bbci.co.uk/news/world/rss.xml", maxCount: 10, priority: 13, needTranslate: true },
-    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://news.google.com/rss/search?q=site:reuters.com/world+when:1d&hl=en-US&gl=US&ceid=US:en", maxCount: 6, priority: 13, needTranslate: true },
-    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://news.google.com/rss/search?q=site:news.yahoo.com+(%22By+Reuters%22+OR+%22(Reuters)%22)+world+when:1d&hl=en-US&gl=US&ceid=US:en", maxCount: 5, priority: 13, needTranslate: true },
-    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://www.bing.com/news/search?q=site:reuters.com+world&setmkt=en-US&format=rss", maxCount: 5, priority: 13, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://news.google.com/rss/search?q=site:news.yahoo.com+Reuters+world+when:1d&hl=en-US&gl=US&ceid=US:en", maxCount: 8, priority: 13, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://www.bing.com/news/search?q=site:yahoo.com+Reuters+world&setmkt=en-US&format=rss", maxCount: 6, priority: 13, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://www.bing.com/news/search?q=site:reuters.com+world&setmkt=en-US&format=rss", maxCount: 5, priority: 12, needTranslate: true },
     { category: "國際", sourceName: "Now 國際", statGroup: "Now 新聞", url: "https://www.bing.com/news/search?q=site:news.now.com+%E5%9C%8B%E9%9A%9B&setmkt=zh-HK&format=rss", maxCount: 6, priority: 10 },
     { category: "國際", sourceName: "自由國際", statGroup: "自由時報", url: "https://news.ltn.com.tw/rss/world.xml", maxCount: 5, priority: 8 },
     { category: "國際", sourceName: "中央社國際", statGroup: "中央社 CNA", url: "https://feeds.feedburner.com/rsscna/intworld", maxCount: 2, priority: 6 },
@@ -734,8 +734,11 @@ async function enrichArticlesDeepContent(items, nowMs) {
     }
 
     if (item.statGroup === "路透社 Reuters" && item.link.includes("yahoo.com")) {
-      const hasJunkProvider = /(BuzzFeed|Bored\s*Panda|YourTango|Delish|Tasting\s*Table|Parade|Page\s*Six|Best\s*Life|HuffPost|Daily\s*Mail)/i.test(html);
-      const hasReutersCredit = /"name"\s*:\s*"Reuters"/i.test(html) || /\bBy\s+Reuters\b/i.test(html) || /\(Reuters\)/i.test(html);
+      const headHtml = (html.match(/<head[\s\S]*?<\/head>/i) || [""])[0];
+      const ldJsonBlocks = (html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || []).join(" ");
+      const metaAndLd = item.link + " " + headHtml + " " + ldJsonBlocks;
+      const hasJunkProvider = /(BuzzFeed|Bored\s*Panda|YourTango|Delish|Tasting\s*Table|Parade|Page\s*Six|Best\s*Life|HuffPost|Daily\s*Mail|Eat\s*This)/i.test(metaAndLd);
+      const hasReutersCredit = /"name"\s*:\s*"Reuters"/i.test(ldJsonBlocks) || /reuters\.com/i.test(ldJsonBlocks) || /alt=["']Reuters["']|title=["']Reuters["']/i.test(html) || /\bBy\s+Reuters\b|\(Reuters\)/i.test(html);
       if (hasJunkProvider || !hasReutersCredit) {
         item._rejectArticle = true;
         return;
@@ -956,6 +959,7 @@ function isSystemErrorNoise(text) {
   if (/^(?:中環解密|社評|紀曉風|獨眼香江|新聞點評)\s*[|｜]\s*202\d年/m.test(text)) return true;
   if (isClickbaitListicle("", text)) return true;
   const errKeywords = [
+    "【國際外電快訊】", "此為外電即時焦點快訊",
     "除以下公眾假期外", "休刊日：逢周日", "休刊日:", "網上版及流動版於休刊日",
     "閱讀全文請先登入或訂閱", "（節錄）全文共",
     "即表示閣下同意其使用cookies", "管理cookies設置", "Now TV Limited",
@@ -1546,10 +1550,6 @@ async function main() {
     if (isSameAsTitle || bodyText.length < 18) {
       if (isBreaking && item.category !== "娛樂" && item.category !== "體育" && !isSportsContent(titleText, bodyText)) {
         item.body = "【突發快訊】" + titleText + "（點擊下方按鈕前往原網站查看最新現場情況及更新報道）";
-        return true;
-      }
-      if (isForeign && titleText.length >= 15) {
-        item.body = "【國際外電快訊】" + titleText + "\n\n（此為外電即時焦點快訊，點擊下方按鈕可前往原網站查閱完整報道及現場圖片。）";
         return true;
       }
       return false;
