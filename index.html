@@ -96,6 +96,12 @@
       50% { transform: scale(1.35); opacity: 0.55; }
     }
 
+    /* 動態「⭐ 收藏」專區按鈕（有收藏才顯示） */
+    .tab-btn.bookmark-tab { background: #fffbeb; border: 1.5px solid #f59e0b; color: #b45309; }
+    .tab-btn.bookmark-tab.active { background: #d97706; color: #ffffff; border-color: #d97706; box-shadow: 0 4px 12px rgba(217, 119, 6, 0.28); }
+    body.dark-mode .tab-btn.bookmark-tab { background: #2b2312; border-color: #d97706; color: #fcd34d; }
+    body.dark-mode .tab-btn.bookmark-tab.active { background: #d97706; color: #ffffff; border-color: #d97706; }
+
     /* 載入與錯誤狀態提示 */
     .state-box { grid-column: 1 / -1; text-align: center; padding: 64px 20px; color: var(--text-muted); font-size: 16px; font-weight: 600; }
     .retry-btn { margin-top: 14px; background: var(--brand-red); color: #fff; border: none; padding: 10px 22px; border-radius: 999px; font-size: 14.5px; font-weight: 700; cursor: pointer; }
@@ -111,7 +117,13 @@
     .cat-港聞 { background: #b91c1c; } .cat-國際 { background: #1d5b8c; } .cat-兩岸 { background: #0f766e; } .cat-娛樂 { background: #7e22ce; } .cat-體育 { background: #15803d; } .cat-財經 { background: #b45309; }
     .breaking-pill { font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3; }
     body.dark-mode .breaking-pill { background: #3b131b; color: #fda4af; border-color: #881337; }
+    .card-top-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .card-time { font-size: 13px; color: var(--text-muted); }
+    .card-bm-btn { background: transparent; border: 1px solid transparent; color: var(--text-muted); font-size: 16px; line-height: 1; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s ease; padding: 0; flex-shrink: 0; }
+    .card-bm-btn:hover { background: rgba(245, 158, 11, 0.12); color: #d97706; }
+    .card-bm-btn.saved { color: #f59e0b; background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.35); }
+    .card-bm-btn:active { transform: scale(0.9); }
+    body.dark-mode .card-bm-btn.saved { color: #fbbf24; background: rgba(245, 158, 11, 0.18); border-color: rgba(251, 191, 36, 0.35); }
     .card-title { font-size: 18.5px; font-weight: 800; line-height: 1.45; color: var(--text-main); margin-bottom: 12px; }
     .card-desc { font-size: 14.5px; line-height: 1.65; color: var(--text-sub); margin-bottom: 16px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
     .card-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 12px; border-top: 1px solid var(--border-light); font-size: 13px; color: var(--text-muted); }
@@ -146,11 +158,25 @@
     .about-modal-box { background: var(--about-modal-bg); }
     .modal-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 8px; }
     .modal-header-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .share-mini-btn, .theme-toggle-btn { background: #f1f3f5; border: 1px solid #dcdcdc; color: #222222; font-size: 12.5px; font-weight: 700; padding: 4px 11px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.15s ease; user-select: none; }
-    .share-mini-btn:hover, .theme-toggle-btn:hover { background: #e2e6ea; }
-    .share-mini-btn:active, .theme-toggle-btn:active { transform: scale(0.95); }
-    body.dark-mode .share-mini-btn, body.dark-mode .theme-toggle-btn { background: #262a32; border-color: #3a404c; color: #f1f3f5; }
-    body.dark-mode .share-mini-btn:hover, body.dark-mode .theme-toggle-btn:hover { background: #313742; }
+    .share-mini-btn, .theme-toggle-btn, .bookmark-mini-btn { background: #f1f3f5; border: 1px solid #dcdcdc; color: #222222; font-size: 12.5px; font-weight: 700; padding: 4px 11px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all 0.15s ease; user-select: none; }
+    .share-mini-btn:hover, .theme-toggle-btn:hover, .bookmark-mini-btn:hover { background: #e2e6ea; }
+    .share-mini-btn:active, .theme-toggle-btn:active, .bookmark-mini-btn:active { transform: scale(0.95); }
+    .bookmark-mini-btn.saved { background: #fffbeb; border-color: #f59e0b; color: #b45309; }
+    .bookmark-mini-btn.saved:hover { background: #fef3c7; }
+    body.dark-mode .share-mini-btn, body.dark-mode .theme-toggle-btn, body.dark-mode .bookmark-mini-btn { background: #262a32; border-color: #3a404c; color: #f1f3f5; }
+    body.dark-mode .share-mini-btn:hover, body.dark-mode .theme-toggle-btn:hover, body.dark-mode .bookmark-mini-btn:hover { background: #313742; }
+    body.dark-mode .bookmark-mini-btn.saved { background: #2b2312; border-color: #d97706; color: #fcd34d; }
+    body.dark-mode .bookmark-mini-btn.saved:hover { background: #382d16; }
+
+    /* iOS 瀏覽器首次收藏一次性提示視窗 */
+    .ios-tip-overlay { z-index: 1100; }
+    .ios-tip-box { max-width: 420px; padding: 24px 24px 20px; }
+    .ios-tip-desc { font-size: 15px; line-height: 1.75; color: var(--text-sub); margin-bottom: 18px; }
+    .ios-tip-desc strong { color: var(--text-main); }
+    .ios-tip-note { font-size: 13px; color: var(--text-muted); margin-bottom: 18px; }
+    .ios-tip-ok-btn { width: 100%; background: var(--brand-red); color: #ffffff; border: none; border-radius: 12px; padding: 12px 16px; font-size: 15px; font-weight: 800; cursor: pointer; transition: opacity 0.15s ease, transform 0.12s ease; }
+    .ios-tip-ok-btn:hover { opacity: 0.92; }
+    .ios-tip-ok-btn:active { transform: scale(0.98); }
     .modal-close { width: 36px; height: 36px; border-radius: 50%; border: none; background: #e9ecef; color: #333; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .modal-close:hover { background: #dde2e6; }
     body.dark-mode .modal-close { background: #2a2e36; color: #e9ecef; }
@@ -189,6 +215,7 @@
     <nav class="nav-tabs" id="navTabs">
       <button class="tab-btn active" id="allTabBtn" data-cat="全部" onclick="filterCategory('全部', this)">📰 全部</button>
       <button class="tab-btn breaking-tab" id="breakingTabBtn" data-cat="突發" onclick="filterCategory('突發', this)" style="display:none;"><span class="pulse-dot"></span><span id="breakingTabLabel">突發</span></button>
+      <button class="tab-btn bookmark-tab" id="bookmarkTabBtn" data-cat="收藏" onclick="filterCategory('收藏', this)" style="display:none;">⭐ <span id="bookmarkTabLabel">收藏</span></button>
       <button class="tab-btn" data-cat="港聞" onclick="filterCategory('港聞', this)">🇭🇰 港聞</button>
       <button class="tab-btn" data-cat="國際" onclick="filterCategory('國際', this)">🌍 國際</button>
       <button class="tab-btn" data-cat="兩岸" onclick="filterCategory('兩岸', this)">🇨🇳🇹🇼 兩岸</button>
@@ -259,6 +286,7 @@
       <div class="modal-header-row">
         <div class="modal-header-left">
           <span class="cat-tag" id="modalCat">國際</span>
+          <button class="bookmark-mini-btn" id="modalBookmarkBtn" onclick="toggleCurrentArticleBookmark()" title="本機永久收藏／稍後閱讀">☆ 收藏</button>
           <button class="share-mini-btn" id="modalShareBtn" onclick="shareCurrentArticle()" title="分享新聞給朋友">📤 分享</button>
         </div>
         <button class="modal-close" onclick="closeModal()">✕</button>
@@ -323,7 +351,7 @@
       <div class="footer-bottom">
         <p>本站提供無廣告純文字導讀與重點摘要，相片及影片版權歸原媒體所有。點擊右上角「更新時間按鈕」即可隨時拉取最新同步消息。</p>
         <div class="about-ver-row">
-          <span class="about-ver-tag" id="aboutVerTag">ver 2.8</span>
+          <span class="about-ver-tag" id="aboutVerTag">ver 3.0</span>
         </div>
       </div>
     </div>
@@ -346,12 +374,31 @@
     </div>
   </div>
 
+  <!-- iOS 瀏覽器（未加入主畫面）首次收藏一次性提示視窗 -->
+  <div class="modal-overlay ios-tip-overlay" id="iosTipModal" onclick="closeIosTipModalOnBg(event)">
+    <div class="modal-box ios-tip-box">
+      <div class="modal-header-row">
+        <span class="cat-tag" style="background:#d97706;">⭐ 收藏小提示</span>
+        <button class="modal-close" onclick="closeIosTipModal()">✕</button>
+      </div>
+      <h2 class="modal-title" style="font-size:19px;">已加入本機收藏！</h2>
+      <p class="ios-tip-desc">
+        偵測到你現正使用 iPhone / iPad 瀏覽器。根據 Apple 系統機制，若連續 <strong>7 日</strong>沒有打開本網頁，瀏覽器可能會自動清理網站的本機資料（包括已收藏文章）。<br><br>
+        建議點擊瀏覽器底部「<strong>分享</strong>」按鈕 → 選擇「<strong>加入主畫面</strong>」當作 App 使用，收藏文章就能更穩陣永久保留！
+      </p>
+      <p class="ios-tip-note">（此提示只會顯示一次，不會重複打擾）</p>
+      <button class="ios-tip-ok-btn" onclick="closeIosTipModal()">知道了</button>
+    </div>
+  </div>
+
   <script>
     const DATA_URL = "https://raw.githubusercontent.com/royleung313-create/r-news/data/news.json";
     const PAGE_SIZE = 60;
     const AUTO_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+    const BOOKMARKS_STORAGE_KEY = "r_news_bookmarks_v1";
+    const IOS_TIP_SHOWN_KEY = "r_news_ios_7day_tip_shown";
 
-    let NEWS_STATE = { version: "ver 2.8", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
+    let NEWS_STATE = { version: "ver 3.0", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
     let currentCategory = "全部";
     let visibleCount = PAGE_SIZE;
     let lastFetchedAtMs = 0;
@@ -418,7 +465,7 @@
         lastFetchedAtMs = Date.now();
         if (isManual) visibleCount = PAGE_SIZE;
 
-        const rawVer = (NEWS_STATE.version || "ver 2.8").replace(/^v(?=\d)/i, "ver ");
+        const rawVer = (NEWS_STATE.version || "ver 3.0").replace(/^v(?=\d)/i, "ver ");
         const aboutVerEl = document.getElementById("aboutVerTag");
         if (aboutVerEl) aboutVerEl.textContent = rawVer;
 
@@ -427,6 +474,7 @@
         if (timeEl) timeEl.textContent = updatedText;
 
         updateBreakingTabUI();
+        updateBookmarkTabUI();
         renderCards();
 
         if (isManual) {
@@ -486,22 +534,187 @@
       renderCards();
     }
 
+    function getArticleId(item) {
+      if (!item) return "";
+      const link = (item.link || "").trim();
+      if (link && link !== "#") return link;
+      return (item.title || "").trim() + "|" + (item.sourceName || "").trim();
+    }
+
+    function loadBookmarks() {
+      try {
+        const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveBookmarks(list) {
+      try {
+        localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(list));
+        return true;
+      } catch (e) {
+        alert("無法儲存收藏：請確認瀏覽器未開啟無痕模式，或本機儲存空間未滿。");
+        return false;
+      }
+    }
+
+    function isBookmarked(item) {
+      const id = getArticleId(item);
+      if (!id) return false;
+      return loadBookmarks().some(b => getArticleId(b) === id);
+    }
+
+    function isIosDevice() {
+      const ua = navigator.userAgent || "";
+      return /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    }
+
+    function isStandalonePwa() {
+      return (window.navigator.standalone === true) ||
+             (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    }
+
+    function maybeShowIosBookmarkTip() {
+      if (!isIosDevice() || isStandalonePwa()) return;
+      try {
+        if (localStorage.getItem(IOS_TIP_SHOWN_KEY) === "1") return;
+        localStorage.setItem(IOS_TIP_SHOWN_KEY, "1");
+      } catch (e) {
+        return;
+      }
+      openIosTipModal();
+    }
+
+    function updateBookmarkTabUI() {
+      const bmBtn = document.getElementById("bookmarkTabBtn");
+      const bmLabel = document.getElementById("bookmarkTabLabel");
+      if (!bmBtn || !bmLabel) return;
+      const count = loadBookmarks().length;
+
+      if (count > 0) {
+        bmBtn.style.display = "inline-flex";
+        bmLabel.textContent = "收藏 (" + count + ")";
+      } else {
+        bmBtn.style.display = "none";
+        if (currentCategory === "收藏") {
+          currentCategory = "全部";
+          document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+          const allBtn = document.getElementById("allTabBtn");
+          if (allBtn) allBtn.classList.add("active");
+        }
+      }
+    }
+
+    function updateModalBookmarkBtnUI() {
+      const btn = document.getElementById("modalBookmarkBtn");
+      if (!btn || !currentModalItem) return;
+      const saved = isBookmarked(currentModalItem);
+      btn.textContent = saved ? "⭐ 已收藏" : "☆ 收藏";
+      btn.classList.toggle("saved", saved);
+      btn.title = saved ? "點擊取消收藏" : "本機永久收藏／稍後閱讀";
+    }
+
+    function toggleBookmarkItem(item) {
+      if (!item) return false;
+      const id = getArticleId(item);
+      const list = loadBookmarks();
+      const idx = list.findIndex(b => getArticleId(b) === id);
+      let nowSaved = false;
+
+      if (idx !== -1) {
+        list.splice(idx, 1);
+        saveBookmarks(list);
+        nowSaved = false;
+      } else {
+        const snapshot = {
+          id,
+          category: item.category || "港聞",
+          sourceName: item.sourceName || "",
+          title: item.title || "",
+          body: item.body || item.title || "",
+          link: item.link || "#",
+          timeStr: item.timeStr || "",
+          timestamp: item.timestamp || Date.now(),
+          isTranslated: !!item.isTranslated,
+          isBreaking: !!item.isBreaking,
+          savedAt: Date.now()
+        };
+        list.unshift(snapshot);
+        if (!saveBookmarks(list)) return false;
+        nowSaved = true;
+        maybeShowIosBookmarkTip();
+      }
+
+      updateBookmarkTabUI();
+      if (currentModalItem && getArticleId(currentModalItem) === id) {
+        updateModalBookmarkBtnUI();
+      }
+      renderCards();
+      return nowSaved;
+    }
+
+    function toggleCurrentArticleBookmark() {
+      if (!currentModalItem) return;
+      toggleBookmarkItem(currentModalItem);
+    }
+
+    function resetModalScroll(modalId) {
+      const box = document.querySelector("#" + modalId + " .modal-box");
+      if (!box) return;
+      box.scrollTop = 0;
+      if (typeof box.scrollTo === "function") {
+        try { box.scrollTo({ top: 0, behavior: "instant" }); } catch (e) { box.scrollTo(0, 0); }
+      }
+      requestAnimationFrame(() => {
+        box.scrollTop = 0;
+      });
+      setTimeout(() => {
+        box.scrollTop = 0;
+      }, 30);
+    }
+
+    function syncBodyScrollLock() {
+      const anyOpen = document.querySelector(".modal-overlay.open");
+      document.body.style.overflow = anyOpen ? "hidden" : "";
+    }
+
+    function openIosTipModal() {
+      document.getElementById("iosTipModal").classList.add("open");
+      syncBodyScrollLock();
+      resetModalScroll("iosTipModal");
+    }
+    function closeIosTipModal() {
+      resetModalScroll("iosTipModal");
+      document.getElementById("iosTipModal").classList.remove("open");
+      syncBodyScrollLock();
+    }
+    function closeIosTipModalOnBg(e) { if (e.target.id === "iosTipModal") closeIosTipModal(); }
+
     function renderCards() {
       const grid = document.getElementById("newsGrid");
       const loadMoreWrap = document.getElementById("loadMoreWrap");
       const loadMoreBtn = document.getElementById("loadMoreBtn");
       grid.innerHTML = "";
 
-      const items = (NEWS_STATE.items || [])
-        .filter(item => {
-          if (currentCategory === "全部") return true;
-          if (currentCategory === "突發") return !!item.isBreaking;
-          return item.category === currentCategory;
-        })
-        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      const bookmarks = loadBookmarks();
+      const bookmarkedIds = new Set(bookmarks.map(b => getArticleId(b)));
+      const items = currentCategory === "收藏"
+        ? bookmarks.slice().sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))
+        : (NEWS_STATE.items || [])
+            .filter(item => {
+              if (currentCategory === "全部") return true;
+              if (currentCategory === "突發") return !!item.isBreaking;
+              return item.category === currentCategory;
+            })
+            .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
 
       if (items.length === 0) {
-        grid.innerHTML = '<div class="state-box">此分類暫時未有最新精選新聞。</div>';
+        const emptyMsg = currentCategory === "收藏" ? "暫時未有已收藏的新聞。" : "此分類暫時未有最新精選新聞。";
+        grid.innerHTML = '<div class="state-box">' + emptyMsg + '</div>';
         if (loadMoreWrap) loadMoreWrap.style.display = "none";
         return;
       }
@@ -513,6 +726,7 @@
         card.onclick = () => openModal(item);
         const srcLabel = item.isTranslated ? item.sourceName + " · 自動翻譯" : item.sourceName;
         const breakingBadgeHtml = item.isBreaking ? '<span class="breaking-pill">🚨 突發</span>' : '';
+        const saved = bookmarkedIds.has(getArticleId(item));
 
         card.innerHTML = `
           <div>
@@ -521,7 +735,10 @@
                 <span class="cat-tag cat-${item.category}">${item.category}</span>
                 ${breakingBadgeHtml}
               </div>
-              <span class="card-time">🕒 ${item.timeStr}</span>
+              <div class="card-top-right">
+                <span class="card-time">🕒 ${item.timeStr}</span>
+                <button class="card-bm-btn ${saved ? "saved" : ""}" type="button" title="${saved ? "取消收藏" : "收藏文章"}" aria-label="${saved ? "取消收藏" : "收藏文章"}">${saved ? "★" : "☆"}</button>
+              </div>
             </div>
             <h3 class="card-title">${escapeHtml(item.title)}</h3>
             <div class="card-desc">${escapeHtml(item.body || item.title)}</div>
@@ -531,6 +748,13 @@
             <span class="read-more">📖 閱讀內文 ➜</span>
           </div>
         `;
+        const bmBtn = card.querySelector(".card-bm-btn");
+        if (bmBtn) {
+          bmBtn.onclick = (e) => {
+            e.stopPropagation();
+            toggleBookmarkItem(item);
+          };
+        }
         grid.appendChild(card);
       });
 
@@ -560,6 +784,7 @@
       currentModalItem = item;
       const shareBtn = document.getElementById("modalShareBtn");
       if (shareBtn) shareBtn.textContent = "📤 分享";
+      updateModalBookmarkBtnUI();
 
       const catEl = document.getElementById("modalCat");
       catEl.textContent = item.category;
@@ -574,7 +799,8 @@
 
       document.getElementById("modalLink").href = item.link || "#";
       document.getElementById("newsModal").classList.add("open");
-      document.body.style.overflow = "hidden";
+      syncBodyScrollLock();
+      resetModalScroll("newsModal");
     }
 
     function shareCurrentArticle() {
@@ -635,18 +861,21 @@
     }
 
     function closeModal() {
+      resetModalScroll("newsModal");
       document.getElementById("newsModal").classList.remove("open");
-      document.body.style.overflow = "";
+      syncBodyScrollLock();
     }
     function closeModalOnBg(e) { if (e.target.id === "newsModal") closeModal(); }
 
     function openAboutModal() {
       document.getElementById("aboutModal").classList.add("open");
-      document.body.style.overflow = "hidden";
+      syncBodyScrollLock();
+      resetModalScroll("aboutModal");
     }
     function closeAboutModal() {
+      resetModalScroll("aboutModal");
       document.getElementById("aboutModal").classList.remove("open");
-      document.body.style.overflow = "";
+      syncBodyScrollLock();
     }
     function closeAboutModalOnBg(e) { if (e.target.id === "aboutModal") closeAboutModal(); }
 
@@ -686,12 +915,14 @@
       });
 
       document.getElementById("statusModal").classList.add("open");
-      document.body.style.overflow = "hidden";
+      syncBodyScrollLock();
+      resetModalScroll("statusModal");
     }
 
     function closeStatusModal() {
+      resetModalScroll("statusModal");
       document.getElementById("statusModal").classList.remove("open");
-      document.body.style.overflow = "";
+      syncBodyScrollLock();
     }
     function closeStatusModalOnBg(e) { if (e.target.id === "statusModal") closeStatusModal(); }
 
@@ -742,21 +973,14 @@
 
     function startRefreshCooldown(updatedTimeText) {
       const btn = document.getElementById("refreshBtn");
-      let remaining = 15;
       btn.disabled = true;
-      if (cooldownTimer) clearInterval(cooldownTimer);
+      if (cooldownTimer) clearTimeout(cooldownTimer);
 
-      btn.innerHTML = "✅ 已同步 (" + remaining + "s)";
-      cooldownTimer = setInterval(() => {
-        remaining--;
-        if (remaining <= 0) {
-          clearInterval(cooldownTimer);
-          btn.disabled = false;
-          btn.innerHTML = '🔄 <span class="refresh-label">更新 : </span><span id="updateTime">' + updatedTimeText + '</span>';
-        } else {
-          btn.innerHTML = "✅ 已同步 (" + remaining + "s)";
-        }
-      }, 1000);
+      btn.innerHTML = "✅ 已同步";
+      cooldownTimer = setTimeout(() => {
+        btn.disabled = false;
+        btn.innerHTML = '🔄 <span class="refresh-label">更新 : </span><span id="updateTime">' + updatedTimeText + '</span>';
+      }, 2000);
     }
 
     function triggerRefresh() {
@@ -773,6 +997,7 @@
     window.addEventListener("focus", checkSilentAutoRefresh);
 
     initTheme();
+    updateBookmarkTabUI();
     fetchLatestNews(false);
   </script>
 </body>
