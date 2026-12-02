@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-const APP_VERSION = "ver 2.9.1";
+const APP_VERSION = "ver 3.0";
 const MAX_TOTAL_NEWS = 280;
 const MAX_NEWS_AGE_MS = 60 * 60 * 60 * 1000;
 const BREAKING_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -154,6 +154,10 @@ function markBreakingNewsItems(items, nowMs) {
     if (isSportsContent(item.title, item.body)) return;
 
     const t = (item.title || "").trim();
+    const isExplicitFlash = /^(?:突發|【突發】|快訊|【快訊】)/.test(t);
+    if (!isExplicitFlash && /(?:\d+\s*年後|數十年後|多年後|周年|週年|當年|昔日|歷史|回顧|解密|揭密|機密檔案|檔案曝光|內情|紀錄片|舊案|懸案|沉冤|翻案|紀念日)/.test(t)) {
+      return;
+    }
     if (/(參議員|眾議員|中期選舉|州長選舉|縣長|市長選舉|補選|民調|得票)/.test(t) && !/(遇刺|槍擊|爆炸|戒嚴|暴動)/.test(t)) {
       return;
     }
@@ -169,17 +173,17 @@ function markBreakingNewsItems(items, nowMs) {
 
 function isFinanceContent(title, body) {
   const t = (title || "").trim();
-  const lead = (body || "").slice(0, 140).trim();
+  const lead = (body || "").slice(0, 180).trim();
   const combined = t + " " + lead;
 
-  const strongMarketTitleRe = /(【港股|【新股|港股|恒指|恒生指數|國指|科指|美股|道指|納指|標普|標指|日股|歐股|A股|股市|大市|新股|IPO|暗盤|招股|掛牌|超購|孖展|基石投資|上市|除牌|停牌|復牌|港交所|證監會|金管局|聯儲局|儲局|減息|加息|議息|息口|美債|債息|匯率|滙率|匯價|滙價|外匯|外滙|美匯|日圓|日元|人民幣|離岸價|金價|現貨金|期金|紐約期金|黃金走勢|金市|油價|期油|比特幣|Bitcoin|\bBTC\b|以太幣|以太坊|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|樓市|樓價|新盤|二手樓|蝕讓|筍盤|價單|呎價|按揭|HIBOR|領展|商場|出租率|總市值|市值達|市值逾|市值破|市值重上|市值蒸發|市值縮水|市值飆|市值升|市值跌|公司市值|企業市值|股份市值|港股市值|美股市值|業績|盈喜|盈警|派息|股息|回購|配股|供股|股價|大行|目標價|通脹|CPI|GDP|PMI|非農|關稅|財赤|定存|存息|銀債|綠債|ETF|併購|融資|估值)/i;
+  const strongMarketTitleRe = /(【港股|【新股|港股|恒指|恒生指數|國指|科指|美股|道指|納指|標普|標指|日股|歐股|A股|股市|大市|新股|IPO|暗盤|招股|掛牌|超購|孖展|基石投資|上市|除牌|停牌|復牌|港交所|證監會|金管局|聯儲局|儲局|減息|加息|議息|息口|美債|債息|匯率|滙率|匯價|滙價|外匯|外滙|美匯|日圓|日元|人民幣|離岸價|金價|現貨金|期金|紐約期金|黃金走勢|金市|油價|期油|比特幣|Bitcoin|\bBTC\b|以太幣|以太坊|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|樓市|樓價|新盤|二手樓|蝕讓|筍盤|價單|呎價|實呎|按揭|HIBOR|領展|商場|出租率|總市值|市值達|市值逾|市值破|市值重上|市值蒸發|市值縮水|市值飆|市值升|市值跌|公司市值|企業市值|股份市值|港股市值|美股市值|業績|盈喜|盈警|派息|股息|回購|配股|供股|股價|大行|目標價|通脹|CPI|GDP|PMI|非農|關稅|財赤|定存|存息|銀債|綠債|ETF|併購|融資|估值|(?:一房|兩房|三房|四房|開放式|單位|洋房|豪宅|銀主盤|屋苑|私樓|居屋|第一城|太古城|美孚新邨|康怡|嘉湖|日出康城|黃埔花園|海怡半島).{0,12}(?:升值|貶值|轉手|獲利|成交|沽|易手|承接|呎價|賬面賺|帳面賺|賬面蝕|帳面蝕|蝕讓))/i;
   const nonFinanceNoiseRe = /(天氣報告|天晴乾燥|最高氣溫|最低氣溫|天文台|頭班車|延綫|道岔|棚網|棚架|火警|火災|起火|工廈|食環署|工會會務|婚姻矛盾|偷食|義工|共創明Teen|航天員|空間站|神舟|九合一|縣市首長|市長寶座|選舉|連任|輪任總理|政局|黨魁|內閣|停火|恐襲|空襲|導彈|槍擊|謀殺|墮樓|燒炭|車禍|海關|販毒|藏毒|大麻|冰毒|可卡因|海洛英|氯胺酮|太空油|毒品|走私|私煙|冒牌|檢獲|拘捕|被捕|提堂|裁判法院|區域法院|高等法院|判囚|罪成|騙案|詐騙|洗黑錢|劫案|行劫|盜竊|爆竊|傷人|襲擊)/i;
 
   if (nonFinanceNoiseRe.test(t) && !/(港股|美股|恒指|新股|IPO|金價|油價|匯率|比特幣|減息|加息|關稅)/i.test(t)) {
     return false;
   }
   if (strongMarketTitleRe.test(t)) return true;
-  if (!nonFinanceNoiseRe.test(combined) && /(港股|恒指|美股|道指|納指|新股|IPO|暗盤|聯儲局|減息|加息|金價|現貨金|期金|匯率|滙率|比特幣|加密貨幣|樓市|新盤|二手樓|按揭|業績|上市|總市值|市值達|市值逾|市值破|市值重上|市值蒸發|市值縮水|公司市值|企業市值|股份市值)/i.test(lead)) {
+  if (!nonFinanceNoiseRe.test(combined) && /(【信報財經新聞】|港股|恒指|美股|道指|納指|新股|IPO|暗盤|聯儲局|減息|加息|金價|現貨金|期金|匯率|滙率|比特幣|加密貨幣|樓市|新盤|二手樓|實用面積|實用呎價|建築呎價|方呎|呎價|中原地產|美聯物業|利嘉閣|香港置業|持貨|獲承接|議價後以|轉手賬面|轉手帳面|按揭|業績|上市|總市值|市值達|市值逾|市值破|市值重上|市值蒸發|市值縮水|公司市值|企業市值|股份市值)/i.test(lead)) {
     return true;
   }
   return false;
@@ -572,7 +576,7 @@ function parseRssXml(xmlText, srcConfig, nowMs) {
 
     link = ensureSafeUrl(unwrapRedirectUrl(link));
     title = cleanHeadline(title);
-    if (!title || isVideoProgramTitle(title) || isClickbaitListicle(title, description)) continue;
+    if (!title || isVideoProgramTitle(title) || isClickbaitListicle(title, description) || isPromoOrBilingualNoise(title, link, description)) continue;
     if (!srcConfig.needTranslate && !hasEnoughChinese(title, "")) continue;
     if (link.includes("881903.com") && /(\/program\/|\/my903\/|\/column\/|\/live\/|\/song\/)/i.test(link)) continue;
     if (link.includes("hkej.com") && /\/dailynews\//i.test(link)) continue;
@@ -798,6 +802,8 @@ function extractArticleParagraphsFromHtml(html, articleTitle) {
     .replace(/<twitter-widget[\s\S]*?<\/twitter-widget>/gi, "")
     .replace(/<div[^>]+data-desc=["']熱門推播["'][^>]*>[\s\S]*?<\/div>/gi, "")
     .replace(/<div[^>]+class=["'][^"']*related[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, "")
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+    .replace(/<iframe[^>]*\/?>/gi, "")
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, "")
     .replace(/<video[\s\S]*?<\/video>/gi, "")
     .replace(/<figure[\s\S]*?<\/figure>/gi, "")
@@ -887,6 +893,10 @@ function extractCleanPTags(htmlBlock, articleTitle, maxParas) {
 function stripVideoFallbackNoise(text) {
   if (!text) return "";
   return text
+    .replace(/^[^\n]*撰文[：:][^\n]*出版[：:]\s*202\d-\d{2}-\d{2}[^\n]*\n*/gm, "")
+    .replace(/^(?:在\s*Google\s*(?:新聞)?\s*)?追蹤《香港01》\s*/gm, "")
+    .replace(/^Your browser does not support iframes\.?\s*$/gim, "")
+    .replace(/Your browser does not support iframes\.?/gi, "")
     .replace(/^(?:首次上稿\s*\d{2,4}[-/]\d{1,2}(?:[-/]\d{1,2})?\s*\d{1,2}:\d{2}\s*)?(?:更新時間\s*\d{2,4}[-/]\d{1,2}(?:[-/]\d{1,2})?\s*\d{1,2}:\d{2}\s*)+/gm, "")
     .replace(/^首次上稿\s*\d{2,4}[-/]\d{1,2}(?:[-/]\d{1,2})?\s*\d{1,2}:\d{2}\s*/gm, "")
     .replace(/除以下公眾假期外，其餘日子照常出刊[：:]?\s*/g, "")
@@ -936,6 +946,35 @@ function isVideoProgramTitle(title) {
   return VIDEO_ONLY_PROGRAMS.some(prog => t.includes(prog));
 }
 
+function isPromoOrBilingualNoise(title, link, body) {
+  const t = (title || "").trim();
+  const b = (body || "").trim();
+  let decodedLink = "";
+  try { decodedLink = decodeURIComponent(link || ""); } catch (e) { decodedLink = link || ""; }
+
+  // 過濾自由時報「中英對照讀新聞》」等雙語英語學習專欄
+  if (/(?:中英對照讀新聞|中英對照\s*[》〉】:]|雙語讀新聞|新聞英語\s*[》〉】:])/.test(t)) {
+    return true;
+  }
+
+  // 封鎖香港01 消費推廣／著數軟文網址路徑
+  if (/hk01\.com/i.test(decodedLink) && /\/(?:數碼生活|科技玩物|好食玩飛|購物|著數優惠|優惠|飲食|旅遊|01撐企業|品牌專區|熱爆話題)\//i.test(decodedLink)) {
+    return true;
+  }
+
+  // 封鎖明顯購物促銷／新品售價推廣軟文（避免誤殺樓市或一般經濟新聞）
+  if (/(?:低至\s*\d+(?:\.\d+)?\s*折|新品及售價一覽|售價一覽|優惠碼|限時優惠|購物推廣|開倉大減價|快閃優惠|買一送一|消費獎賞|必買清單|著數優惠)/.test(t)) {
+    return true;
+  }
+  if (/(?:劈價|減價|大減價)/.test(t) && /(?:手機|家電|電器|平板|耳機|手錶|電視|冷氣|嘉年華|新品|優惠|門市|網店|開倉|低至)/.test(t) && !/(?:樓價|樓市|屋苑|二手|新盤|蝕讓|業主|租金|車位)/.test(t)) {
+    return true;
+  }
+  if (/hk01\.com/i.test(decodedLink) && b && /(?:購物推廣活動|每日限量優惠|消費獎賞及低至)/.test(b)) {
+    return true;
+  }
+  return false;
+}
+
 function isClickbaitListicle(title, body) {
   const t = (title || "").trim();
   const b = (body || "").trim();
@@ -982,6 +1021,7 @@ function isBoilerplateParagraph(text) {
   if (/\?{4,}/.test(text) || /https?:\/\/t\.co\//.test(text)) return true;
   if (/^(?:Related:|The Internet Also Found:|Your Daily Brain Teaser:|相關：|相關報導：|網路發現還有：|您的每日腦力訓練：)/i.test(text.trim())) return true;
   if (/^(?:中環解密|社評|紀曉風|獨眼香江|新聞點評|評彈|神州觀察|商場如戰場)\s*[|｜]\s*202\d年/.test(text.trim())) return true;
+  if (/撰文[：:][^\n]{1,30}出版[：:]\s*202\d-\d{2}-\d{2}/.test(text)) return true;
   const junk = [
     "除以下公眾假期外", "休刊日：逢周日", "休刊日:", "網上版及流動版於休刊日",
     "閱讀全文請先登入或訂閱", "（節錄）全文共",
@@ -994,7 +1034,8 @@ function isBoilerplateParagraph(text) {
     "Image source,", "Image caption,", "圖片來源：", "圖片說明：",
     "快訂閱YouTube", "開啟小鈴鐺", "自由追新聞",
     "為達最佳瀏覽效果", "不用抽 不用搶", "現在用APP看新聞", "保證天天中獎",
-    "點我下載APP", "按我看活動辦法", "此網頁已閒置超過5分鐘", "熱門推播"
+    "點我下載APP", "按我看活動辦法", "此網頁已閒置超過5分鐘", "熱門推播",
+    "Your browser does not support iframes", "在Google新聞追蹤"
   ];
   const lower = text.toLowerCase();
   return junk.some(keyword => lower.includes(keyword.toLowerCase()));
@@ -1379,6 +1420,8 @@ function formatMultiParagraphText(rawHtml, titleToStrip) {
   const text = stripVideoFallbackNoise(decodeHtmlEntities(
     rawHtml
       .replace(/<blockquote[\s\S]*?<\/blockquote>/gi, "")
+      .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+      .replace(/<iframe[^>]*\/?>/gi, "")
       .replace(/<noscript[\s\S]*?<\/noscript>/gi, "")
       .replace(/<video[\s\S]*?<\/video>/gi, "")
       .replace(/<figure[\s\S]*?<\/figure>/gi, "")
@@ -1526,7 +1569,7 @@ async function main() {
     const bodyText = (item.body || "").trim();
     const titleText = (item.title || "").trim();
 
-    if (isVideoProgramTitle(titleText) || isClickbaitListicle(titleText, bodyText)) return false;
+    if (isVideoProgramTitle(titleText) || isClickbaitListicle(titleText, bodyText) || isPromoOrBilingualNoise(titleText, item.link, bodyText)) return false;
     if (!item.needTranslate && !hasEnoughChinese(titleText, bodyText)) return false;
 
     item.category = smartCorrectCategory(item.category, titleText, bodyText, item.xmlCategory || "", item.sourceName);
@@ -1629,7 +1672,7 @@ async function main() {
       if (oldItem.origTitle && existingOrigTitles.has(oldItem.origTitle)) continue;
       if (oldItem.link && oldItem.link.includes("hkej.com") && /\/dailynews\//i.test(oldItem.link)) continue;
       oldItem.body = cleanTruncatedTail(stripVideoFallbackNoise(oldItem.body || ""));
-      if (isVideoProgramTitle(oldItem.title) || isClickbaitListicle(oldItem.title, oldItem.body)) continue;
+      if (isVideoProgramTitle(oldItem.title) || isClickbaitListicle(oldItem.title, oldItem.body) || isPromoOrBilingualNoise(oldItem.title, oldItem.link, oldItem.body)) continue;
       if (!oldItem.body || oldItem.body.trim().length < 18 || isSystemErrorNoise(oldItem.body)) continue;
       if (oldItem.body.trim() === (oldItem.title || "").trim()) continue;
       if (oldItem.needTranslate) {
@@ -1667,7 +1710,7 @@ async function main() {
 
   const TW_SRC_RE = /(三立|壹蘋|壹電視|自由|中央社)/;
   const BASEBALL_RE = /MLB|大聯盟|職棒|中職|日職|韓職|棒球|大谷翔平|道奇|洋基|紅襪|費城人|全壘打|投手|打擊率|WBC/i;
-  const PROPERTY_RE = /樓市|樓價|新盤|二手樓|蝕讓|筍盤|價單|屋苑|呎價|睇樓|地產代理|豪宅|銀主盤|撻訂|私樓|中原地產|美聯物業|利嘉閣|香港置業/i;
+  const PROPERTY_RE = /樓市|樓價|新盤|二手樓|蝕讓|筍盤|價單|屋苑|呎價|實呎|實用面積|方呎|睇樓|地產代理|豪宅|銀主盤|撻訂|私樓|轉手|持貨|獲承接|議價後以|連租約|上車盤|第一城|太古城|美孚新邨|康怡花園|嘉湖山莊|日出康城|黃埔花園|海怡半島|中原地產|美聯物業|利嘉閣|香港置業/i;
   const CRYPTO_RE = /比特幣|Bitcoin|\bBTC\b|以太幣|以太坊|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|狗狗幣|幣安|Binance|Coinbase/i;
   const GENERIC_PREFIX_RE = /^(香港|本港|全港|內地|中國|大陸|台灣|日本|美國|英國|法國|德國|南韓|韓國|北韓|俄羅|俄烏|烏克|以色|伊朗|加沙|澳大|加拿|歐盟|聯合|警方|警務|政府|特區|特首|立法|行政|財政|海關|消防|入境|醫管|港鐵|九巴|城巴|天文|消委|廉署|金管|證監|機管|房委|教局|大埔|沙田|元朗|屯門|荃灣|葵青|旺角|油麻|尖沙|深水|觀塘|將軍|西貢|中環|金鐘|灣仔|銅鑼|北角|柴灣|九龍|新界|離島|機場|啟德|西九|紅磡|最新|突發|即時|快訊|現場|直擊|獨家|專訪|研究|調查|報告|男子|女子|男童|女童|老翁|老婦|司機|市民|網民|學生|醫生|議員|局長|司長|旅客|港人|港股|美股|新股|恒指|金價|樓市)/;
 
