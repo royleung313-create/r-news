@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-const APP_VERSION = "ver 3.0";
+const APP_VERSION = "ver 3.1";
 const MAX_TOTAL_NEWS = 280;
 const MAX_NEWS_AGE_MS = 60 * 60 * 60 * 1000;
 const BREAKING_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -12,7 +12,9 @@ const BLACKLIST_KEYWORDS = [
   "新華社", "人民日報", "環球時報", "央視", "觀察者網", "中新社", "中國新聞網",
   "BuzzFeed", "Bored Panda", "boredpanda", "YourTango", "Best Life",
   "Delish", "Tasting Table", "Eat This, Not That", "Page Six",
-  "dailymail.co.uk", "thesun.co.uk", "mirror.co.uk", "huffpost.com", "parade.com"
+  "dailymail.co.uk", "thesun.co.uk", "mirror.co.uk", "huffpost.com", "parade.com",
+  "Media OutReach Newswire", "Media OutReach", "PR Newswire", "美通社",
+  "Business Wire", "GlobeNewswire", "ACCESSWIRE", "ACN Newswire", "EQS News", "Cision"
 ];
 
 const VIDEO_ONLY_PROGRAMS = [
@@ -130,14 +132,14 @@ function hasEnoughChinese(title, body) {
 
 function isSportsContent(title, body) {
   const t = (title || "").trim();
-  const lead = (body || "").slice(0, 160).trim();
+  const lead = (body || "").slice(0, 200).trim();
   const combined = t + " " + lead;
 
-  const sportsEventRegex = /(葡超|美職|亞冠|荷甲|日職|韓職|沙特聯|港超|蘇超|土超|巴甲|阿甲|英超|西甲|意甲|德甲|法甲|歐聯|歐冠|歐霸|歐協聯|世界盃|亞洲盃|歐國盃|歐國聯|NBA|CBA|F1|MLB|NFL|WTA|ATP|網球|羽毛球|桌球|排球|手球|乒乓|劍擊|高爾夫|馬拉松|亞冠精英聯賽|足球聯賽|籃球聯賽|職棒|大滿貫|錦標賽|冠軍賽|公開賽|大師賽|大獎賽|巡迴賽|挑戰賽|世錦賽|亞錦賽|奧運|亞運|全運會|男單|女單|男雙|女雙|混雙|傳射建功|梅開二度|帽子戲法)/i;
+  const sportsEventRegex = /(葡超|美職|亞冠|荷甲|日職|韓職|沙特聯|港超|蘇超|土超|巴甲|阿甲|英超|西甲|意甲|德甲|法甲|歐聯|歐冠|歐霸|歐協聯|世界盃|亞洲盃|歐國盃|歐國聯|NBA|CBA|F1|MLB|NFL|WTA|ATP|網球|羽毛球|桌球|排球|手球|乒乓|劍擊|高爾夫|馬拉松|亞冠精英聯賽|足球聯賽|籃球聯賽|職棒|大滿貫|錦標賽|冠軍賽|公開賽|大師賽|大獎賽|巡迴賽|挑戰賽|世錦賽|亞錦賽|奧運|亞運|全運會|男單|女單|男雙|女雙|混雙|傳射建功|梅開二度|帽子戲法|七六人|76人|灰熊|火箭|湖人|勇士|塞爾提克|塞爾特人|公鹿|金塊|快艇|獨行俠|熱火|尼克|紐約人|公牛|雷霆|灰狼|木狼|騎士|溜馬|魔術|老鷹|馬刺|國王|鵜鶘|爵士|拓荒者|巫師|活塞|黃蜂|暴龍|速龍|籃網|詹皇|詹姆斯|杜蘭特|柯瑞|居里|大谷翔平)/i;
   if (sportsEventRegex.test(t)) return true;
 
-  const matchScoreRegex = /\d{1,2}\s*比\s*\d{1,2}/;
-  const matchActionRegex = /(主場|作客|小勝|大勝|險勝|反勝|擊敗|不敵|言和|迫和|連勝|連敗|榜首|晉級|出線|出局|首圈|次圈|十六強|八強|四強|準決賽|決賽|先輸|先贏|直落|局數|球|聯賽|盃)/;
+  const matchScoreRegex = /\d{1,3}\s*(?:比|[:：])\s*\d{1,3}/;
+  const matchActionRegex = /(主場|作客|小勝|大勝|險勝|反勝|擊敗|不敵|言和|迫和|連勝|連敗|榜首|龍頭|晉級|出線|出局|首圈|次圈|十六強|八強|四強|準決賽|決賽|決勝節|末節|先輸|先贏|直落|局數|戰績|籃板|助攻|全隊最高|球|聯賽|盃)/;
   if (matchScoreRegex.test(combined) && matchActionRegex.test(combined)) return true;
 
   if (/(首圈|次圈|八強|四強|準決賽|決賽)/.test(t) && /(出局|晉級|奪冠|衛冕|擊敗|不敵|負|勝)/.test(t)) {
@@ -208,6 +210,9 @@ function smartCorrectCategory(defaultCat, title, body, xmlCategoryText, sourceNa
   }
 
   if (isSportsContent(t, lead)) return "體育";
+  if ((sourceName === "自由體育" || sourceName === "RTHK體育") && !/(謀殺|命案|屍體|墮樓|燒炭|車禍|火警|三級火|賣淫|掃黃|詐騙|騙案)/.test(combined)) {
+    return "體育";
+  }
 
   if (!isTwSource && cat !== "娛樂" && cat !== "體育") {
     if (isFinanceContent(t, lead)) return "財經";
@@ -287,7 +292,7 @@ function getNewsSourcesConfig() {
     { category: "港聞", sourceName: "集誌社", statGroup: "集誌社", url: "https://news.google.com/rss/search?q=site:thecollectivehk.com+when:2d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 6, priority: 11 },
     { category: "港聞", sourceName: "獨立媒體", statGroup: "獨立媒體", url: "https://www.inmediahk.net/rss.xml", maxCount: 6, priority: 11 },
     { category: "港聞", sourceName: "商業電台", statGroup: "商業電台", url: "https://www.bing.com/news/search?q=site:881903.com+%E6%B8%AF%E8%81%9E&setmkt=zh-HK&format=rss", maxCount: 6, priority: 10 },
-    { category: "港聞", sourceName: "商業電台", statGroup: "商業電台", url: "https://www.bing.com/news/search?q=site:hk.news.yahoo.com+%E5%95%86%E5%8F%B0%E6%96%B0%E8%81%9E+%E9%A6%99%E6%B8%AF&setmkt=zh-HK&format=rss", maxCount: 6, priority: 10 },
+    { category: "港聞", sourceName: "商業電台", statGroup: "商業電台", url: "https://www.bing.com/news/search?q=site:hk.news.yahoo.com+(%22%E5%95%86%E6%A5%AD%E9%9B%BB%E5%8F%B0%22+OR+%22%E5%95%86%E5%8F%B0%E6%96%B0%E8%81%9E%22)&setmkt=zh-HK&format=rss", maxCount: 6, priority: 10 },
     { category: "港聞", sourceName: "am730", statGroup: "am730", url: "https://www.bing.com/news/search?q=site:am730.com.hk+%E6%9C%AC%E5%9C%B0&setmkt=zh-HK&format=rss", maxCount: 6, priority: 9 },
     { category: "港聞", sourceName: "am730", statGroup: "am730", url: "https://news.google.com/rss/search?q=site:am730.com.hk+%E6%B8%AF%E8%81%9E+when:1d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 5, priority: 9 },
     { category: "港聞", sourceName: "RTHK本地", statGroup: "香港電台", url: "https://rthk.hk/rthk/news/rss/c_expressnews_clocal.xml", maxCount: 7, priority: 8 },
@@ -579,8 +584,11 @@ function parseRssXml(xmlText, srcConfig, nowMs) {
     if (!title || isVideoProgramTitle(title) || isClickbaitListicle(title, description) || isPromoOrBilingualNoise(title, link, description)) continue;
     if (!srcConfig.needTranslate && !hasEnoughChinese(title, "")) continue;
     if (link.includes("881903.com") && /(\/program\/|\/my903\/|\/column\/|\/live\/|\/song\/)/i.test(link)) continue;
+    if (link.includes("am730.com.hk") && (/(\/tag\/|\/tags\/|\/topic\/|\/topics\/|\/category\/|\/author\/|\/column\/|\/special\/|\/search\/)/i.test(link) || title.length <= 5)) continue;
     if (link.includes("hkej.com") && /\/dailynews\//i.test(link)) continue;
+    if (/(Media\s*OutReach|PR\s*Newswire|Business\s*Wire|GlobeNewswire|ACCESSWIRE|ACN\s*Newswire|美通社)/i.test(rawItem)) continue;
     if (srcConfig.statGroup === "路透社 Reuters" && /(BuzzFeed|Bored\s*Panda|YourTango|Delish|Tasting\s*Table|Parade|Page\s*Six|Best\s*Life|HuffPost)/i.test(rawItem)) continue;
+    if (srcConfig.statGroup === "商業電台" && link.includes("yahoo.com") && /(unwire|New\s*MobileLife|ezone|PCM|TechRitual|流動日報|Media\s*OutReach|PR\s*Newswire|Business\s*Wire|GlobeNewswire)/i.test(rawItem)) continue;
 
     const urlDateMatch = link.match(/\/(202\d)(\d{2})(\d{2})\//);
     if (urlDateMatch) {
@@ -706,7 +714,9 @@ async function enrichArticlesDeepContent(items, nowMs) {
   const targets = [];
   items.forEach((item, index) => {
     item.body = stripVideoFallbackNoise(item.body);
-    if ((needsDeepContentFetch(item.body) || item.isDefaultOneAm) &&
+    const needsYahooVerify = item.link && item.link.includes("yahoo.com") &&
+      (item.statGroup === "商業電台" || item.statGroup === "路透社 Reuters");
+    if ((needsDeepContentFetch(item.body) || item.isDefaultOneAm || needsYahooVerify) &&
         item.link && item.link.startsWith("http") && !item.link.includes("news.google.com")) {
       const safeLink = ensureSafeUrl(item.link);
       if (safeLink) {
@@ -737,6 +747,11 @@ async function enrichArticlesDeepContent(items, nowMs) {
       return;
     }
 
+    if (item.link.includes("am730.com.hk") && (/(\/tag\/|\/tags\/|\/topic\/|\/topics\/|\/category\/|\/author\/|\/column\/|\/special\/)/i.test(item.link) || (item.title || "").trim().length <= 5)) {
+      item._rejectArticle = true;
+      return;
+    }
+
     if (item.statGroup === "路透社 Reuters" && item.link.includes("yahoo.com")) {
       const headHtml = (html.match(/<head[\s\S]*?<\/head>/i) || [""])[0];
       const ldJsonBlocks = (html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || []).join(" ");
@@ -747,6 +762,22 @@ async function enrichArticlesDeepContent(items, nowMs) {
         item._rejectArticle = true;
         return;
       }
+    }
+
+    if (item.statGroup === "商業電台" && item.link.includes("yahoo.com")) {
+      const headHtml = (html.match(/<head[\s\S]*?<\/head>/i) || [""])[0];
+      const ldJsonBlocks = (html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || []).join(" ");
+      const metaAndLd = item.link + " " + headHtml + " " + ldJsonBlocks;
+      const hasNonCrhkProvider = /(Media\s*OutReach|PR\s*Newswire|Business\s*Wire|GlobeNewswire|ACCESSWIRE|ACN\s*Newswire|美通社|unwire|New\s*MobileLife|ezone|PCM|TechRitual|流動日報|Price\.com|香港01|星島|東網|東方日報|巴士的報|橙新聞)/i.test(metaAndLd);
+      const hasCrhkCredit = /"name"\s*:\s*"[^"]*(?:商業電台|商台|Commercial\s*Radio|881903)[^"]*"/i.test(ldJsonBlocks) ||
+                            /881903\.com/i.test(ldJsonBlocks) ||
+                            /alt=["'][^"']*(?:商業電台|商台)[^"']*["']|title=["'][^"']*(?:商業電台|商台)[^"']*["']/i.test(html) ||
+                            /【商業電台|商業電台即時|商台新聞/i.test(ldJsonBlocks);
+      if (hasNonCrhkProvider || !hasCrhkCredit) {
+        item._rejectArticle = true;
+        return;
+      }
+      item._verifiedCrhk = true;
     }
 
     const realTs = extractRealPublishTimestamp(html, nowMs);
@@ -907,7 +938,7 @@ function stripVideoFallbackNoise(text) {
     .replace(/©\s*Now\s*TV\s*Limited[\s\S]*$/gi, "")
     .replace(/繼續訪問\/使用本網站，即表示閣下同意其使用cookies[\s\S]*$/gi, "")
     .replace(/要了解更多有關閣下如何管理cookies設置[\s\S]*$/gi, "")
-    .replace(/^[^\n]{0,140}（[^）]{1,35}(?:提供|翻攝|攝)）\s*(?=〔記者)/g, "")
+    .replace(/^[\s\S]{0,280}（[^）]{0,35}(?:提供|翻攝|攝|法新社|路透|美聯社|歐新社|資料照|取自[^）]*)）\s*(?=〔(?:記者|體育中心|編譯|即時新聞|綜合))/g, "")
     .replace(/為達最佳瀏覽效果，建議使用[^\n]*瀏覽器。?/g, "")
     .replace(/不用抽\s*不用搶[^\n]*按我看活動辦法/g, "")
     .replace(/此網頁已閒置超過\s*\d+\s*分鐘[\s\S]*$/g, "")
@@ -999,6 +1030,8 @@ function isSystemErrorNoise(text) {
   if (isClickbaitListicle("", text)) return true;
   const errKeywords = [
     "【國際外電快訊】", "此為外電即時焦點快訊",
+    "am730 乃香港公信力第一的免費報紙", "獲得客觀持平的專業網上新聞",
+    "Media OutReach Newswire", "Media OutReach", "PR Newswire", "Business Wire", "GlobeNewswire", "ACCESSWIRE", "ACN Newswire",
     "除以下公眾假期外", "休刊日：逢周日", "休刊日:", "網上版及流動版於休刊日",
     "閱讀全文請先登入或訂閱", "（節錄）全文共",
     "即表示閣下同意其使用cookies", "管理cookies設置", "Now TV Limited",
@@ -1023,6 +1056,8 @@ function isBoilerplateParagraph(text) {
   if (/^(?:中環解密|社評|紀曉風|獨眼香江|新聞點評|評彈|神州觀察|商場如戰場)\s*[|｜]\s*202\d年/.test(text.trim())) return true;
   if (/撰文[：:][^\n]{1,30}出版[：:]\s*202\d-\d{2}-\d{2}/.test(text)) return true;
   const junk = [
+    "am730 乃香港公信力第一的免費報紙", "獲得客觀持平的專業網上新聞",
+    "Media OutReach Newswire", "PR Newswire", "Business Wire", "GlobeNewswire",
     "除以下公眾假期外", "休刊日：逢周日", "休刊日:", "網上版及流動版於休刊日",
     "閱讀全文請先登入或訂閱", "（節錄）全文共",
     "即表示閣下同意其使用cookies", "管理cookies設置", "Now TV Limited",
@@ -1564,6 +1599,8 @@ async function main() {
     if (item._rejectArticle) return false;
     if ((nowMs - item.timestamp) > MAX_NEWS_AGE_MS) return false;
     if (item.link && item.link.includes("hkej.com") && /\/dailynews\//i.test(item.link)) return false;
+    if (item.link && item.link.includes("am730.com.hk") && (/(\/tag\/|\/tags\/|\/topic\/|\/topics\/|\/category\/|\/author\/|\/column\/|\/special\/)/i.test(item.link) || (item.title || "").trim().length <= 5)) return false;
+    if (item.statGroup === "商業電台" && item.link && item.link.includes("yahoo.com") && !item._verifiedCrhk) return false;
     item.title = cleanHeadline(item.title);
     item.body = cleanTruncatedTail(stripVideoFallbackNoise(item.body));
     const bodyText = (item.body || "").trim();
@@ -1614,7 +1651,10 @@ async function main() {
         const cachedForMedia = previousPayload.items.filter(it =>
           (it.statGroup === statKey || it.sourceName.includes(statKey.split(" ")[0])) &&
           it.timestamp && (nowMs - it.timestamp) <= MAX_NEWS_AGE_MS &&
+          !(it.statGroup === "商業電台" && it.link && it.link.includes("yahoo.com") && !it._verifiedCrhk) &&
+          !(it.link && it.link.includes("am730.com.hk") && (it.title || "").trim().length <= 5) &&
           !isVideoProgramTitle(it.title) &&
+          !isPromoOrBilingualNoise(it.title, it.link, it.body) &&
           it.body && !isSystemErrorNoise(it.body) &&
           it.body.trim() !== it.title.trim() &&
           (it.needTranslate || hasEnoughChinese(it.title, it.body)) &&
@@ -1671,6 +1711,8 @@ async function main() {
       if (oldItem.link && existingLinks.has(oldItem.link)) continue;
       if (oldItem.origTitle && existingOrigTitles.has(oldItem.origTitle)) continue;
       if (oldItem.link && oldItem.link.includes("hkej.com") && /\/dailynews\//i.test(oldItem.link)) continue;
+      if (oldItem.link && oldItem.link.includes("am730.com.hk") && (/(\/tag\/|\/tags\/|\/topic\/|\/topics\/|\/category\/|\/author\/|\/column\/|\/special\/)/i.test(oldItem.link) || (oldItem.title || "").trim().length <= 5)) continue;
+      if (oldItem.statGroup === "商業電台" && oldItem.link && oldItem.link.includes("yahoo.com") && !oldItem._verifiedCrhk) continue;
       oldItem.body = cleanTruncatedTail(stripVideoFallbackNoise(oldItem.body || ""));
       if (isVideoProgramTitle(oldItem.title) || isClickbaitListicle(oldItem.title, oldItem.body) || isPromoOrBilingualNoise(oldItem.title, oldItem.link, oldItem.body)) continue;
       if (!oldItem.body || oldItem.body.trim().length < 18 || isSystemErrorNoise(oldItem.body)) continue;
@@ -1701,8 +1743,8 @@ async function main() {
 
   // 分類歸位（體育／娛樂／財經）＋ 棒球／樓市／加密貨幣限額 ＋ 同主體防洗版
   const SPORTS_BODY_RE = /【\s*Now\s*Sports\s*】/i;
-  const SPORTS_TITLE_RE = /英超|歐聯|歐霸|西甲|意甲|德甲|法甲|港超|世界盃|NBA|NBL|CBA|壁球|網球|羽毛球|桌球|劍擊|七欖|馬拉松|大滿貫|\bF1\b|一級方程式|曼聯|曼城|阿仙奴|利物浦|車路士|熱刺|巴塞|皇馬|愛華頓|金州勇士|湖人|香港金牛|稱王封后|衛冕首擊/i;
-  const SPORTS_URL_RE = /\/sports(\/|$|\?)|即時體育|\/體育\//i;
+  const SPORTS_TITLE_RE = /英超|歐聯|歐霸|西甲|意甲|德甲|法甲|港超|世界盃|NBA|NBL|CBA|壁球|網球|羽毛球|桌球|劍擊|七欖|馬拉松|大滿貫|\bF1\b|一級方程式|曼聯|曼城|阿仙奴|利物浦|車路士|熱刺|巴塞|皇馬|愛華頓|金州勇士|湖人|七六人|76人|灰熊|火箭|塞爾提克|塞爾特人|公鹿|金塊|快艇|獨行俠|熱火|尼克|紐約人|公牛|雷霆|灰狼|木狼|騎士|溜馬|魔術|老鷹|馬刺|國王|鵜鶘|爵士|拓荒者|巫師|活塞|黃蜂|暴龍|速龍|籃網|詹皇|詹姆斯|杜蘭特|柯瑞|居里|大谷翔平|香港金牛|稱王封后|衛冕首擊/i;
+  const SPORTS_URL_RE = /(?:^|\/\/)sports\.|\/sports(\/|$|\?)|即時體育|\/體育\//i;
 
   const ENT_BODY_RE = /【\s*Viu\s*】|參選港姐|加入TVB|無綫電視|年度人氣歌手|突破藝人|人氣海外藝人/i;
   const ENT_TITLE_RE = /港姐|香港小姐|TVB|ViuTV|視帝|視后|影帝|影后|歌王|歌后|演唱會|金像獎|金馬獎|金曲獎|樂壇頒獎禮|人氣歌手|突破藝人|人氣海外藝人|韓團|女團|男團|離巢|拍劇|MIRROR|COLLAR|BLACKPINK|BTS|EXO|i-dle/i;
@@ -1723,7 +1765,7 @@ async function main() {
     let decodedUrl = "";
     try { decodedUrl = decodeURIComponent(it.url || it.link || ""); } catch { decodedUrl = it.url || it.link || ""; }
 
-    if (SPORTS_BODY_RE.test(body) || SPORTS_TITLE_RE.test(title) || SPORTS_URL_RE.test(decodedUrl)) {
+    if (SPORTS_BODY_RE.test(body) || SPORTS_TITLE_RE.test(title) || SPORTS_URL_RE.test(decodedUrl) || srcName === "自由體育" || srcName === "RTHK體育") {
       return "體育";
     }
     if (c !== "體育" && (ENT_BODY_RE.test(body) || ENT_TITLE_RE.test(title) || ENT_URL_RE.test(decodedUrl))) {
