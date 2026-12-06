@@ -237,8 +237,8 @@
       <div class="footer-top">
         <div class="r-icon-sq r-icon-lg" onclick="handleSecretLogoTap()" title="R! News">R!</div>
         <div class="footer-slogan">
-          <h2>選擇<span class="exclaim">！</span>本身就是一種真相。</h2>
-          <p>嚴選港台主流與獨立外電，自動過濾官媒及干擾廣告，每 30 分鐘自動同步最新動態。</p>
+          <h2>新聞有取捨，判斷留畀你。</h2>
+          <p>按本站準則選錄港、台及國際媒體報道，提供無廣告純文字導讀，每 30 分鐘同步更新。把不同來源放在一起，方便你對照閱讀。</p>
         </div>
       </div>
 
@@ -311,8 +311,8 @@
       <div class="footer-top" style="margin-top:6px;">
         <div class="r-icon-sq r-icon-lg" onclick="handleSecretLogoTap()" title="R! News">R!</div>
         <div class="footer-slogan">
-          <h2>選擇<span class="exclaim">！</span>本身就是一種真相。</h2>
-          <p>嚴選港台主流與獨立外電，自動過濾官媒及干擾廣告，每 30 分鐘自動同步最新動態。</p>
+          <h2>新聞有取捨，判斷留畀你。</h2>
+          <p>按本站準則選錄港、台及國際媒體報道，提供無廣告純文字導讀，每 30 分鐘同步更新。把不同來源放在一起，方便你對照閱讀。</p>
         </div>
       </div>
 
@@ -351,7 +351,7 @@
       <div class="footer-bottom">
         <p>本站提供無廣告純文字導讀與重點摘要，相片及影片版權歸原媒體所有。點擊右上角「更新時間按鈕」即可隨時拉取最新同步消息。</p>
         <div class="about-ver-row">
-          <span class="about-ver-tag" id="aboutVerTag">ver 3.0</span>
+          <span class="about-ver-tag" id="aboutVerTag">ver 3.3</span>
         </div>
       </div>
     </div>
@@ -398,7 +398,7 @@
     const BOOKMARKS_STORAGE_KEY = "r_news_bookmarks_v1";
     const IOS_TIP_SHOWN_KEY = "r_news_ios_7day_tip_shown";
 
-    let NEWS_STATE = { version: "ver 3.0", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
+    let NEWS_STATE = { version: "ver 3.3", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
     let currentCategory = "全部";
     let visibleCount = PAGE_SIZE;
     let lastFetchedAtMs = 0;
@@ -465,7 +465,7 @@
         lastFetchedAtMs = Date.now();
         if (isManual) visibleCount = PAGE_SIZE;
 
-        const rawVer = (NEWS_STATE.version || "ver 3.0").replace(/^v(?=\d)/i, "ver ");
+        const rawVer = (NEWS_STATE.version || "ver 3.3").replace(/^v(?=\d)/i, "ver ");
         const aboutVerEl = document.getElementById("aboutVerTag");
         if (aboutVerEl) aboutVerEl.textContent = rawVer;
 
