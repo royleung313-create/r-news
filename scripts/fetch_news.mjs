@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-const APP_VERSION = "ver 3.3";
+const APP_VERSION = "ver 3.4";
 const MAX_TOTAL_NEWS = 280;
 const MAX_NEWS_AGE_MS = 60 * 60 * 60 * 1000;
 const BREAKING_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -292,6 +292,8 @@ function getNewsSourcesConfig() {
     { category: "港聞", sourceName: "集誌社", statGroup: "集誌社", url: "https://www.bing.com/news/search?q=site:thecollectivehk.com&setmkt=zh-HK&format=rss", maxCount: 6, priority: 11 },
     { category: "港聞", sourceName: "集誌社", statGroup: "集誌社", url: "https://news.google.com/rss/search?q=site:thecollectivehk.com+when:2d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 6, priority: 11 },
     { category: "港聞", sourceName: "獨立媒體", statGroup: "獨立媒體", url: "https://www.inmediahk.net/rss.xml", maxCount: 6, priority: 11 },
+    { category: "港聞", sourceName: "獨立媒體", statGroup: "獨立媒體", url: "https://www.bing.com/news/search?q=site:inmediahk.net&setmkt=zh-HK&format=rss", maxCount: 6, priority: 11 },
+    { category: "港聞", sourceName: "獨立媒體", statGroup: "獨立媒體", url: "https://news.google.com/rss/search?q=site:inmediahk.net+when:2d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 6, priority: 11 },
     { category: "港聞", sourceName: "商業電台", statGroup: "商業電台", url: "https://news.google.com/rss/search?q=site:881903.com+when:2d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 6, priority: 11 },
     { category: "港聞", sourceName: "商業電台", statGroup: "商業電台", url: "https://www.bing.com/news/search?q=site:881903.com+%E6%B8%AF%E8%81%9E&setmkt=zh-HK&format=rss", maxCount: 6, priority: 10 },
     { category: "港聞", sourceName: "商業電台", statGroup: "商業電台", url: "https://news.google.com/rss/search?q=site:hk.news.yahoo.com+%E5%95%86%E6%A5%AD%E9%9B%BB%E5%8F%B0+when:2d&hl=zh-HK&gl=HK&ceid=HK:zh-Hant", maxCount: 6, priority: 10 },
