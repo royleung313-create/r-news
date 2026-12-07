@@ -189,6 +189,12 @@
     .modal-origin-btn:hover { background: #b00116; }
 
     /* 站長專屬隱藏監測視窗 */
+    .status-meta-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .status-health-badge { font-size: 12.5px; font-weight: 800; padding: 4px 10px; border-radius: 999px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+    .status-health-badge.health-ok { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .status-health-badge.health-err { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+    body.dark-mode .status-health-badge.health-ok { background: #0f291e; color: #6ee7b7; border-color: #065f46; }
+    body.dark-mode .status-health-badge.health-err { background: #3b131b; color: #fda4af; border-color: #881337; }
     .status-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
     .status-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #f8f9fa; border-radius: 10px; font-size: 14.5px; border: 1px solid #eee; }
     body.dark-mode .status-row { background: #23272e; border-color: #323741; }
@@ -351,7 +357,7 @@
       <div class="footer-bottom">
         <p>本站提供無廣告純文字導讀與重點摘要，相片及影片版權歸原媒體所有。點擊右上角「更新時間按鈕」即可隨時拉取最新同步消息。</p>
         <div class="about-ver-row">
-          <span class="about-ver-tag" id="aboutVerTag">ver 3.3</span>
+          <span class="about-ver-tag" id="aboutVerTag">ver 3.5</span>
         </div>
       </div>
     </div>
@@ -365,7 +371,10 @@
         <button class="modal-close" onclick="closeStatusModal()">✕</button>
       </div>
       <h2 class="modal-title" style="font-size:20px;">本次各媒體抓取健康狀態</h2>
-      <div class="modal-meta" id="statusMeta"></div>
+      <div class="modal-meta status-meta-row">
+        <span id="statusMeta"></span>
+        <span class="status-health-badge" id="statusHealthBadge" style="display:none;"></span>
+      </div>
       <div class="force-crawl-box">
         <button class="force-crawl-btn" id="forceCrawlBtn" onclick="triggerForceCrawl()">🚀 強制後台重抓最新新聞</button>
         <div class="force-crawl-hint" id="forceCrawlHint"></div>
@@ -398,7 +407,7 @@
     const BOOKMARKS_STORAGE_KEY = "r_news_bookmarks_v1";
     const IOS_TIP_SHOWN_KEY = "r_news_ios_7day_tip_shown";
 
-    let NEWS_STATE = { version: "ver 3.3", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
+    let NEWS_STATE = { version: "ver 3.5", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
     let currentCategory = "全部";
     let visibleCount = PAGE_SIZE;
     let lastFetchedAtMs = 0;
@@ -465,7 +474,7 @@
         lastFetchedAtMs = Date.now();
         if (isManual) visibleCount = PAGE_SIZE;
 
-        const rawVer = (NEWS_STATE.version || "ver 3.3").replace(/^v(?=\d)/i, "ver ");
+        const rawVer = (NEWS_STATE.version || "ver 3.5").replace(/^v(?=\d)/i, "ver ");
         const aboutVerEl = document.getElementById("aboutVerTag");
         if (aboutVerEl) aboutVerEl.textContent = rawVer;
 
@@ -893,16 +902,19 @@
 
     function openStatusModal() {
       const metaEl = document.getElementById("statusMeta");
+      const badgeEl = document.getElementById("statusHealthBadge");
       const listEl = document.getElementById("statusList");
       const totalCount = (NEWS_STATE.items || []).length;
       metaEl.textContent = "🕒 最後同步：" + (NEWS_STATE.fullUpdatedAt || NEWS_STATE.updatedAt) + "  |  📦 全站精選：" + totalCount + " 則";
 
       listEl.innerHTML = "";
       const stats = NEWS_STATE.sourceStats || [];
+      let errorCount = 0;
       stats.forEach(st => {
         const row = document.createElement("div");
         row.className = "status-row";
         const isOk = st.ok && st.rawCount > 0;
+        if (!isOk) errorCount++;
         const icon = isOk ? "🟢" : "🔴";
         const statusText = isOk
           ? "可用 " + st.rawCount + " 則 · 展示 " + st.selectedCount + " 則"
@@ -913,6 +925,21 @@
         `;
         listEl.appendChild(row);
       });
+
+      if (badgeEl) {
+        if (stats.length === 0) {
+          badgeEl.style.display = "none";
+          badgeEl.textContent = "";
+        } else if (errorCount > 0) {
+          badgeEl.style.display = "inline-flex";
+          badgeEl.className = "status-health-badge health-err";
+          badgeEl.textContent = "🔴 注意：有 " + errorCount + " 個異常";
+        } else {
+          badgeEl.style.display = "inline-flex";
+          badgeEl.className = "status-health-badge health-ok";
+          badgeEl.textContent = "🟢 全部正常";
+        }
+      }
 
       document.getElementById("statusModal").classList.add("open");
       syncBodyScrollLock();
