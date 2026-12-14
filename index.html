@@ -118,6 +118,7 @@
     .breaking-pill { font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3; }
     body.dark-mode .breaking-pill { background: #3b131b; color: #fda4af; border-color: #881337; }
     .card-top-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .read-mark { font-size: 11.5px; font-weight: 600; color: var(--text-muted); opacity: 0.72; white-space: nowrap; user-select: none; }
     .card-time { font-size: 13px; color: var(--text-muted); }
     .card-bm-btn { background: transparent; border: 1px solid transparent; color: var(--text-muted); font-size: 16px; line-height: 1; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s ease; padding: 0; flex-shrink: 0; }
     .card-bm-btn:hover { background: rgba(245, 158, 11, 0.12); color: #d97706; }
@@ -357,7 +358,7 @@
       <div class="footer-bottom">
         <p>本站提供無廣告純文字導讀與重點摘要，相片及影片版權歸原媒體所有。點擊右上角「更新時間按鈕」即可隨時拉取最新同步消息。</p>
         <div class="about-ver-row">
-          <span class="about-ver-tag" id="aboutVerTag">ver 3.5</span>
+          <span class="about-ver-tag" id="aboutVerTag">ver 3.6</span>
         </div>
       </div>
     </div>
@@ -405,9 +406,12 @@
     const PAGE_SIZE = 60;
     const AUTO_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
     const BOOKMARKS_STORAGE_KEY = "r_news_bookmarks_v1";
+    const READ_HISTORY_STORAGE_KEY = "r_news_read_v1";
+    const MAX_READ_HISTORY = 500;
+    const READ_HISTORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
     const IOS_TIP_SHOWN_KEY = "r_news_ios_7day_tip_shown";
 
-    let NEWS_STATE = { version: "ver 3.5", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
+    let NEWS_STATE = { version: "ver 3.6", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
     let currentCategory = "全部";
     let visibleCount = PAGE_SIZE;
     let lastFetchedAtMs = 0;
@@ -474,7 +478,7 @@
         lastFetchedAtMs = Date.now();
         if (isManual) visibleCount = PAGE_SIZE;
 
-        const rawVer = (NEWS_STATE.version || "ver 3.5").replace(/^v(?=\d)/i, "ver ");
+        const rawVer = (NEWS_STATE.version || "ver 3.6").replace(/^v(?=\d)/i, "ver ");
         const aboutVerEl = document.getElementById("aboutVerTag");
         if (aboutVerEl) aboutVerEl.textContent = rawVer;
 
@@ -548,6 +552,49 @@
       const link = (item.link || "").trim();
       if (link && link !== "#") return link;
       return (item.title || "").trim() + "|" + (item.sourceName || "").trim();
+    }
+
+    function loadReadHistoryMap() {
+      try {
+        const raw = localStorage.getItem(READ_HISTORY_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? parsed : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function markArticleAsRead(item) {
+      const id = getArticleId(item);
+      if (!id) return;
+      const now = Date.now();
+      const map = loadReadHistoryMap();
+      map[id] = now;
+
+      const entries = Object.entries(map)
+        .filter(([, ts]) => typeof ts === "number" && (now - ts) <= READ_HISTORY_TTL_MS)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, MAX_READ_HISTORY);
+      const pruned = Object.fromEntries(entries);
+
+      try {
+        localStorage.setItem(READ_HISTORY_STORAGE_KEY, JSON.stringify(pruned));
+      } catch (e) {}
+
+      // 即時更新畫面上對應卡片的「已讀」暗字，不重繪、不跳位
+      const cards = document.querySelectorAll("#newsGrid .news-card");
+      cards.forEach(card => {
+        if (card.dataset.articleId === id) {
+          const topRight = card.querySelector(".card-top-right");
+          if (topRight && !topRight.querySelector(".read-mark")) {
+            const mark = document.createElement("span");
+            mark.className = "read-mark";
+            mark.textContent = "已讀";
+            topRight.insertBefore(mark, topRight.firstChild);
+          }
+        }
+      });
     }
 
     function loadBookmarks() {
@@ -711,6 +758,7 @@
 
       const bookmarks = loadBookmarks();
       const bookmarkedIds = new Set(bookmarks.map(b => getArticleId(b)));
+      const readHistoryMap = loadReadHistoryMap();
       const items = currentCategory === "收藏"
         ? bookmarks.slice().sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))
         : (NEWS_STATE.items || [])
@@ -731,11 +779,14 @@
       const visibleItems = items.slice(0, visibleCount);
       visibleItems.forEach(item => {
         const card = document.createElement("article");
+        const articleId = getArticleId(item);
         card.className = "news-card";
+        card.dataset.articleId = articleId;
         card.onclick = () => openModal(item);
         const srcLabel = item.isTranslated ? item.sourceName + " · 自動翻譯" : item.sourceName;
         const breakingBadgeHtml = item.isBreaking ? '<span class="breaking-pill">🚨 突發</span>' : '';
-        const saved = bookmarkedIds.has(getArticleId(item));
+        const saved = bookmarkedIds.has(articleId);
+        const readMarkHtml = readHistoryMap[articleId] ? '<span class="read-mark">已讀</span>' : '';
 
         card.innerHTML = `
           <div>
@@ -745,6 +796,7 @@
                 ${breakingBadgeHtml}
               </div>
               <div class="card-top-right">
+                ${readMarkHtml}
                 <span class="card-time">🕒 ${item.timeStr}</span>
                 <button class="card-bm-btn ${saved ? "saved" : ""}" type="button" title="${saved ? "取消收藏" : "收藏文章"}" aria-label="${saved ? "取消收藏" : "收藏文章"}">${saved ? "★" : "☆"}</button>
               </div>
@@ -791,6 +843,7 @@
 
     function openModal(item) {
       currentModalItem = item;
+      markArticleAsRead(item);
       const shareBtn = document.getElementById("modalShareBtn");
       if (shareBtn) shareBtn.textContent = "📤 分享";
       updateModalBookmarkBtnUI();
