@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-const APP_VERSION = "ver 3.7";
+const APP_VERSION = "ver 3.8";
 const MAX_TOTAL_NEWS = 280;
 const MAX_NEWS_AGE_MS = 60 * 60 * 60 * 1000;
 const BREAKING_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -47,9 +47,38 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let geminiDisabled = false;
 let geminiFailCount = 0;
 let workingGeminiEndpoint = null;
+let groqDisabled = false;
+let groqFailCount = 0;
+let workingGroqModel = null;
 let gMobileDisabled = false;
 let clients5Disabled = false;
-const engineStats = { gemini: 0, gmobile: 0, clients5: 0, mymemory: 0 };
+const engineStats = { gemini: 0, groq: 0, gmobile: 0, clients5: 0, mymemory: 0 };
+const translateHealth = {
+  newlyTranslated: 0,
+  reusedCache: 0,
+  totalForeign: 0,
+  gemini: {
+    configured: false,
+    model: "gemini-3.5-flash-lite",
+    calls: 0,
+    ok: 0,
+    fail: 0,
+    lastStatus: 0
+  },
+  groq: {
+    configured: false,
+    model: "openai/gpt-oss-120b",
+    calls: 0,
+    ok: 0,
+    fail: 0,
+    lastStatus: 0
+  },
+  fallback: {
+    clients5: { ok: 0, limited: false, lastStatus: 0 },
+    gmobile: { ok: 0, limited: false, lastStatus: 0 },
+    mymemory: { ok: 0, lastStatus: 0 }
+  }
+};
 
 function getHkParts(ts) {
   const d = new Date(ts + 8 * 60 * 60 * 1000);
@@ -1237,7 +1266,7 @@ function extractGoogleNewsClusterSubtitles(descHtml, mainTitle) {
 }
 
 function splitTextIntoChunks(text, maxLen) {
-  const paras = text.split(/\n\n+/).map(p => p.trim()).filter(Boolean);
+  const paras = (text || "").split(/\n\n+/).map(p => p.trim()).filter(Boolean);
   const chunks = [];
   for (const p of paras) {
     if (p.length <= maxLen) {
@@ -1259,23 +1288,189 @@ function splitTextIntoChunks(text, maxLen) {
   return chunks;
 }
 
-const deadGeminiEndpoints = new Set();
+// 合併多段成批次送往免 Key 翻譯（減少請求次數，避免 12 段外電逐段斬件撞限流）
+function batchParagraphsForTranslate(text, maxLen = 900) {
+  const rawUnits = splitTextIntoChunks(text, maxLen);
+  const batches = [];
+  let buf = "";
+  for (const unit of rawUnits) {
+    if (!buf) {
+      buf = unit;
+    } else if ((buf.length + 2 + unit.length) <= maxLen) {
+      buf += "\n\n" + unit;
+    } else {
+      batches.push(buf);
+      buf = unit;
+    }
+  }
+  if (buf) batches.push(buf);
+  return batches;
+}
 
-// 翻譯引擎 1：Gemini（僅保留有效 AI Studio 端點，遇短暫 503 自動重試 1 次）
+function cleanTranslatedOutput(raw) {
+  if (!raw) return "";
+  let s = String(raw)
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/^```(?:text|markdown)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  if (/<think>/i.test(s)) {
+    s = s.replace(/<think>[\s\S]*$/i, "").trim();
+  }
+  return s;
+}
+
+// 輕量常見簡轉繁（僅用於已翻譯外電，避免開源模型或免費後備線夾雜少量簡體字而誤觸簡體過濾）
+const COMMON_S2T_PHRASES = [
+  ["头发", "頭髮"], ["白发", "白髮"], ["黑发", "黑髮"], ["理发", "理髮"], ["脱发", "脫髮"], ["假发", "假髮"],
+  ["干脆", "乾脆"], ["干燥", "乾燥"], ["干净", "乾淨"], ["干旱", "乾旱"], ["饼干", "餅乾"], ["干部", "幹部"],
+  ["骨干", "骨幹"], ["实干", "實幹"], ["才干", "才幹"], ["复杂", "複雜"], ["重复", "重複"], ["复制", "複製"],
+  ["复合", "複合"], ["复式", "複式"], ["恢复", "恢復"], ["复苏", "復甦"], ["复兴", "復興"], ["报复", "報復"],
+  ["复仇", "復仇"], ["复工", "復工"], ["复牌", "復牌"], ["回复", "回覆"], ["答复", "答覆"], ["合并", "合併"],
+  ["并购", "併購"], ["吞并", "吞併"], ["兼并", "兼併"], ["并且", "並且"], ["并非", "並非"], ["并未", "並未"],
+  ["并不", "並不"], ["并无", "並無"], ["并称", "並稱"], ["并指", "並指"], ["并列", "並列"], ["以后", "以後"],
+  ["之后", "之後"], ["后来", "後來"], ["后面", "後面"], ["后果", "後果"], ["后续", "後續"], ["背后", "背後"],
+  ["随后", "隨後"], ["幕后", "幕後"], ["落后", "落後"], ["最后", "最後"], ["先后", "先後"], ["事后", "事後"],
+  ["此后", "此後"], ["战后", "戰後"], ["赛后", "賽後"], ["售后", "售後"], ["里面", "裡面"], ["哪里", "哪裡"],
+  ["这里", "這裡"], ["那里", "那裡"], ["心里", "心裡"], ["分钟", "分鐘"], ["时钟", "時鐘"], ["闹钟", "鬧鐘"],
+  ["警钟", "警鐘"], ["敲响警钟", "敲響警鐘"]
+];
+
+const COMMON_S2T_CHAR_MAP = {
+  "这": "這", "个": "個", "们": "們", "为": "為", "发": "發", "对": "對", "说": "說", "会": "會", "过": "過", "还": "還",
+  "来": "來", "时": "時", "实": "實", "经": "經", "进": "進", "报": "報", "导": "導", "显": "顯", "计": "計", "应": "應",
+  "机": "機", "车": "車", "运": "運", "铁": "鐵", "飞": "飛", "医": "醫", "学": "學", "党": "黨", "国": "國", "际": "際",
+  "贸": "貿", "银": "銀", "产": "產", "业": "業", "员": "員", "资": "資", "务": "務", "环": "環", "气": "氣", "赛": "賽",
+  "选": "選", "视": "視", "网": "網", "软": "軟", "数": "數", "据": "據", "电": "電", "频": "頻", "图": "圖", "标": "標",
+  "圣": "聖", "诞": "誕", "历": "歷", "缤": "繽", "点": "點", "岁": "歲", "览": "覽", "节": "節", "码": "碼", "领": "領",
+  "专": "專", "属": "屬", "欢": "歡", "关": "關", "键": "鍵", "动": "動", "态": "態", "辆": "輛", "广": "廣", "场": "場",
+  "现": "現", "样": "樣", "觉": "覺", "认": "認", "识": "識", "问": "問", "题": "題", "边": "邊", "丽": "麗", "华": "華",
+  "东": "東", "亚": "亞", "联": "聯", "总": "總", "统": "統", "议": "議", "厅": "廳", "馆": "館", "买": "買", "卖": "賣",
+  "钱": "錢", "亿": "億", "万": "萬", "与": "與", "从": "從", "开": "開", "长": "長", "门": "門", "间": "間", "将": "將",
+  "军": "軍", "战": "戰", "争": "爭", "袭": "襲", "击": "擊", "伤": "傷", "难": "難", "灾": "災", "响": "響", "体": "體",
+  "权": "權", "条": "條", "约": "約", "协": "協", "谈": "談", "审": "審", "罚": "罰", "监": "監", "狱": "獄", "释": "釋",
+  "获": "獲", "证": "證", "称": "稱", "声": "聲", "讲": "講", "话": "話", "访": "訪", "处": "處", "决": "決", "划": "劃",
+  "规": "規", "则": "則", "项": "項", "设": "設", "备": "備", "卫": "衛", "护": "護", "构": "構", "组": "組", "织": "織",
+  "团": "團", "队": "隊", "众": "眾", "区": "區", "欧": "歐", "湾": "灣", "岛": "島", "峡": "峽", "陆": "陸", "阶": "階",
+  "级": "級", "层": "層", "线": "線", "络": "絡", "讯": "訊", "号": "號", "录": "錄", "档": "檔", "单": "單", "双": "雙",
+  "两": "兩", "仅": "僅", "却": "卻", "虽": "雖", "终": "終", "续": "續", "继": "繼", "扩": "擴", "减": "減", "损": "損",
+  "涨": "漲", "价": "價", "费": "費", "税": "稅", "债": "債", "贷": "貸", "汇": "匯", "储": "儲", "财": "財", "货": "貨",
+  "币": "幣", "销": "銷", "购": "購", "厂": "廠", "矿": "礦", "弹": "彈", "舰": "艦", "驱": "驅", "驻": "駐", "营": "營",
+  "检": "檢", "调": "調", "测": "測", "试": "試", "验": "驗", "药": "藥", "疗": "療", "诊": "診", "风": "風", "温": "溫",
+  "热": "熱", "烧": "燒", "毁": "毀", "坏": "壞", "险": "險", "紧": "緊", "帮": "幫", "贫": "貧", "穷": "窮", "贵": "貴",
+  "质": "質", "评": "評", "论": "論", "责": "責", "谴": "譴", "罢": "罷", "执": "執", "签": "簽", "颁": "頒", "赞": "贊",
+  "绝": "絕", "闭": "閉", "锁": "鎖", "许": "許", "准": "準", "离": "離", "达": "達", "临": "臨", "远": "遠", "浅": "淺",
+  "轻": "輕", "强": "強", "严": "嚴", "厉": "厲", "肃": "肅", "稳": "穩", "乱": "亂", "杂": "雜", "简": "簡", "细": "細",
+  "详": "詳", "尽": "盡", "极": "極", "彻": "徹", "满": "滿", "补": "補", "贴": "貼", "赠": "贈", "奖": "獎", "励": "勵",
+  "荣": "榮", "誉": "譽", "纪": "紀", "庆": "慶", "礼": "禮", "仪": "儀", "剧": "劇", "乐": "樂", "画": "畫", "书": "書",
+  "诗": "詩", "词": "詞", "语": "語", "译": "譯", "读": "讀", "写": "寫", "听": "聽", "诉": "訴", "讼": "訟", "辩": "辯",
+  "师": "師", "辈": "輩", "亲": "親", "妇": "婦", "婴": "嬰", "儿": "兒", "龄": "齡", "寿": "壽", "丧": "喪", "尸": "屍",
+  "遗": "遺", "嘱": "囑", "润": "潤", "赔": "賠", "偿": "償", "账": "賬", "户": "戶", "额": "額", "笔": "筆", "栏": "欄",
+  "页": "頁", "错": "錯", "误": "誤", "换": "換", "转": "轉", "迁": "遷", "隐": "隱", "瞒": "瞞", "骗": "騙", "诈": "詐",
+  "盗": "盜", "窃": "竊", "抢": "搶", "杀": "殺", "谋": "謀", "确": "確", "该": "該", "须": "須", "愿": "願", "忧": "憂",
+  "虑": "慮", "担": "擔", "惊": "驚", "惧": "懼", "愤": "憤", "谢": "謝", "让": "讓", "冲": "衝", "斗": "鬥", "殴": "毆",
+  "骚": "騷", "扰": "擾", "胁": "脅", "吓": "嚇", "贿": "賄", "赂": "賂", "贪": "貪", "败": "敗", "违": "違", "辞": "辭",
+  "职": "職", "竞": "競", "当": "當", "连": "連", "坛": "壇", "届": "屆", "轮": "輪", "顾": "顧", "墙": "牆", "顺": "順",
+  "柜": "櫃", "头": "頭", "坠": "墜", "没": "沒", "泄": "洩", "变": "變", "涝": "澇", "飓": "颶", "龙": "龍", "雾": "霧",
+  "尘": "塵", "扑": "撲", "灭": "滅", "农": "農", "粮": "糧", "饥": "飢", "断": "斷", "筹": "籌", "帐": "帳", "滞": "滯",
+  "济": "濟", "养": "養", "雇": "僱", "佣": "傭", "胀": "脹", "缩": "縮", "创": "創", "净": "淨", "亏": "虧", "预": "預",
+  "垄": "壟", "瘫": "癱", "痪": "瘓", "库": "庫", "云": "雲", "无": "無", "轨": "軌"
+};
+
+function convertCommonSimplifiedChars(text) {
+  if (!text) return "";
+  let out = String(text);
+  for (const [simp, trad] of COMMON_S2T_PHRASES) {
+    if (out.includes(simp)) out = out.split(simp).join(trad);
+  }
+  let res = "";
+  for (let i = 0; i < out.length; i++) {
+    const ch = out[i];
+    res += COMMON_S2T_CHAR_MAP[ch] || ch;
+  }
+  return res;
+}
+
+const deadGeminiEndpoints = new Set();
+const deadGroqModels = new Set();
+
+function initTranslateHealth() {
+  translateHealth.gemini.configured = !!((process.env.GEMINI_API_KEY || "").trim());
+  translateHealth.groq.configured = !!((process.env.GROQ_API_KEY || "").trim());
+}
+
+function buildTranslateStatsPayload() {
+  initTranslateHealth();
+  const computeAiStatus = (slot, disabled) => {
+    if (!slot.configured) return "no_key";
+    if (slot.calls === 0) return "idle";
+    if (slot.ok > 0 && !disabled) return "ok";
+    if (slot.lastStatus === 429) return "rate_limited";
+    if (slot.lastStatus === 503) return "busy";
+    if (slot.ok > 0) return "ok";
+    return "error";
+  };
+
+  return {
+    newlyTranslated: translateHealth.newlyTranslated,
+    reusedCache: translateHealth.reusedCache,
+    totalForeign: translateHealth.totalForeign,
+    gemini: {
+      configured: translateHealth.gemini.configured,
+      status: computeAiStatus(translateHealth.gemini, geminiDisabled),
+      model: translateHealth.gemini.model,
+      calls: translateHealth.gemini.calls,
+      ok: translateHealth.gemini.ok,
+      fail: translateHealth.gemini.fail,
+      lastStatus: translateHealth.gemini.lastStatus
+    },
+    groq: {
+      configured: translateHealth.groq.configured,
+      status: computeAiStatus(translateHealth.groq, groqDisabled),
+      model: translateHealth.groq.model,
+      calls: translateHealth.groq.calls,
+      ok: translateHealth.groq.ok,
+      fail: translateHealth.groq.fail,
+      lastStatus: translateHealth.groq.lastStatus
+    },
+    fallback: {
+      clients5: {
+        ok: engineStats.clients5,
+        limited: clients5Disabled,
+        lastStatus: translateHealth.fallback.clients5.lastStatus
+      },
+      gmobile: {
+        ok: engineStats.gmobile,
+        limited: gMobileDisabled,
+        lastStatus: translateHealth.fallback.gmobile.lastStatus
+      },
+      mymemory: {
+        ok: engineStats.mymemory,
+        lastStatus: translateHealth.fallback.mymemory.lastStatus
+      }
+    }
+  };
+}
+
+// 翻譯引擎 1：Gemini（主力改用 gemini-3.5-flash-lite，僅在 404/400 時自動切換 gemini-flash-latest）
 async function translateWithGemini(text) {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey || !text || geminiDisabled) return "";
 
   const endpoints = [
     {
-      name: "AIStudio-latest",
+      name: "gemini-3.5-flash-lite",
+      url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`
+    },
+    {
+      name: "gemini-flash-latest",
       url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(apiKey)}`
     }
   ].filter(ep => !deadGeminiEndpoints.has(ep.name));
 
   if (endpoints.length === 0) {
     geminiDisabled = true;
-    console.log("[Translate:Gemini] no active endpoints left, switching to free fallbacks");
+    console.log("[Translate:Gemini] no active endpoints left, switching to Groq / fallbacks");
     return "";
   }
 
@@ -1283,7 +1478,7 @@ async function translateWithGemini(text) {
     contents: [{
       role: "user",
       parts: [{
-        text: "請將以下英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，只輸出譯文，不要加入任何前綴、註解或標題：\n\n" + text
+        text: "請將以下英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，只輸出純繁體中文譯文，不要加入任何前綴、註解或標題：\n\n" + text
       }]
     }]
   });
@@ -1294,37 +1489,153 @@ async function translateWithGemini(text) {
 
   for (const ep of targetList) {
     for (let attempt = 0; attempt < 2; attempt++) {
+      translateHealth.gemini.calls++;
+      translateHealth.gemini.model = ep.name;
+
       const res = await safeFetch(ep.url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: payload
       }, 15000);
 
+      translateHealth.gemini.lastStatus = res.status;
+
       if (res.status === 200) {
         try {
           const data = JSON.parse(res.text);
-          const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          const out = cleanTranslatedOutput(data?.candidates?.[0]?.content?.parts?.[0]?.text || "");
           if (/[\u4e00-\u9fa5]/.test(out)) {
             if (!workingGeminiEndpoint) {
               workingGeminiEndpoint = ep;
               console.log(`[Translate:Gemini] locked endpoint=${ep.name}`);
             }
             geminiFailCount = 0;
+            translateHealth.gemini.ok++;
             return out;
           }
         } catch (e) {}
+        translateHealth.gemini.fail++;
         break;
       }
 
+      translateHealth.gemini.fail++;
       const msg = (res.text || "").replace(/\s+/g, " ").slice(0, 140);
       console.log(`[Translate:Gemini:${ep.name}] status=${res.status} ${msg}`);
 
-      if (res.status === 404 || res.status === 403 || res.status === 400) {
+      if (res.status === 404 || res.status === 400) {
         deadGeminiEndpoints.add(ep.name);
         if (workingGeminiEndpoint && workingGeminiEndpoint.name === ep.name) workingGeminiEndpoint = null;
-        break;
+        break; // 嘗試下一個 Gemini 端點
+      }
+      if (res.status === 401 || res.status === 403) {
+        geminiDisabled = true;
+        console.log("[Translate:Gemini] auth/permission error, disabling Gemini for remaining run");
+        return "";
       }
       if (res.status === 503 && attempt === 0) {
+        await sleep(1000);
+        continue;
+      }
+      // 遇 503 重試仍敗或 429：立即交由 Groq 接手，避免耗時卡死
+      geminiFailCount++;
+      if (geminiFailCount >= 3 || res.status === 429) {
+        geminiDisabled = true;
+        console.log("[Translate:Gemini] disabled for remaining run, switching to Groq / fallbacks");
+      }
+      return "";
+    }
+  }
+
+  geminiFailCount++;
+  if (geminiFailCount >= 3) {
+    geminiDisabled = true;
+    console.log("[Translate:Gemini] disabled for remaining run, switching to Groq / fallbacks");
+  }
+  return "";
+}
+
+// 翻譯引擎 2：Groq（獨立雲端第二主力：openai/gpt-oss-120b 主、qwen/qwen3.8-27b 副）
+async function translateWithGroq(text) {
+  const apiKey = (process.env.GROQ_API_KEY || "").trim();
+  if (!apiKey || !text || groqDisabled) return "";
+
+  const models = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"].filter(m => !deadGroqModels.has(m));
+  if (models.length === 0) {
+    groqDisabled = true;
+    console.log("[Translate:Groq] no active models left, switching to free fallbacks");
+    return "";
+  }
+
+  const targetModels = (workingGroqModel && !deadGroqModels.has(workingGroqModel))
+    ? [workingGroqModel, ...models.filter(m => m !== workingGroqModel)]
+    : models;
+
+  for (const modelId of targetModels) {
+    const payload = JSON.stringify({
+      model: modelId,
+      temperature: 0.1,
+      messages: [
+        {
+          role: "system",
+          content: "你是專業香港新聞翻譯員。請將英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，只輸出純繁體中文譯文，切勿加入任何前綴、註解、標題或思考過程。"
+        },
+        {
+          role: "user",
+          content: text
+        }
+      ]
+    });
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      translateHealth.groq.calls++;
+      translateHealth.groq.model = modelId;
+
+      const res = await safeFetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: payload
+      }, 20000);
+
+      translateHealth.groq.lastStatus = res.status;
+
+      if (res.status === 200) {
+        try {
+          const data = JSON.parse(res.text);
+          const out = cleanTranslatedOutput(data?.choices?.[0]?.message?.content || "");
+          if (/[\u4e00-\u9fa5]/.test(out)) {
+            if (workingGroqModel !== modelId) {
+              workingGroqModel = modelId;
+              console.log(`[Translate:Groq] locked model=${modelId}`);
+            }
+            groqFailCount = 0;
+            translateHealth.groq.ok++;
+            await sleep(250);
+            return out;
+          }
+        } catch (e) {}
+        translateHealth.groq.fail++;
+        break;
+      }
+
+      translateHealth.groq.fail++;
+      const msg = (res.text || "").replace(/\s+/g, " ").slice(0, 140);
+      console.log(`[Translate:Groq:${modelId}] status=${res.status} ${msg}`);
+
+      if (res.status === 401 || res.status === 403) {
+        groqDisabled = true;
+        console.log("[Translate:Groq] auth/permission error, disabling Groq for remaining run");
+        return "";
+      }
+      if (res.status === 404 || res.status === 400 || res.status === 429) {
+        // Groq 限流或模型停用按模型獨立計算：封鎖此模型並即時切換副模型
+        deadGroqModels.add(modelId);
+        if (workingGroqModel === modelId) workingGroqModel = null;
+        break;
+      }
+      if ((res.status === 503 || res.status === 502 || res.status === 500) && attempt === 0) {
         await sleep(1000);
         continue;
       }
@@ -1332,29 +1643,90 @@ async function translateWithGemini(text) {
     }
   }
 
-  geminiFailCount++;
-  if (geminiFailCount >= 3) {
-    geminiDisabled = true;
-    console.log("[Translate:Gemini] disabled for remaining run, switching to free fallbacks");
+  if (deadGroqModels.size >= 2) {
+    groqDisabled = true;
+    console.log("[Translate:Groq] all models unavailable/rate-limited, switching to free fallbacks");
+  } else {
+    groqFailCount++;
+    if (groqFailCount >= 3) {
+      groqDisabled = true;
+      console.log("[Translate:Groq] disabled for remaining run, switching to free fallbacks");
+    }
   }
   return "";
 }
 
-// 翻譯引擎 2：Google 行動網頁免 Key 翻譯
-async function translateWithGoogleMobile(text) {
-  if (!text || gMobileDisabled) return "";
-  const chunks = splitTextIntoChunks(text, 1000);
+// 翻譯引擎 3：Google Chrome 擴充免 Key 接口（clients5，合併批次送出 ＋ 單段容錯）
+async function translateWithGoogleClients5(text) {
+  if (!text || clients5Disabled) return "";
+  const batches = batchParagraphsForTranslate(text, 900);
   const translated = [];
   let anyChinese = false;
+  let failedBatches = 0;
 
-  for (const chunk of chunks) {
-    const url = "https://translate.google.com/m?sl=en&tl=zh-TW&hl=zh-TW&q=" + encodeURIComponent(chunk);
+  for (const batch of batches) {
+    const url = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=zh-TW&q=" + encodeURIComponent(batch);
+    const res = await safeFetch(url, {
+      headers: { "User-Agent": BROWSER_UA }
+    }, 10000);
+
+    translateHealth.fallback.clients5.lastStatus = res.status;
+
+    if (res.status === 200 && res.text) {
+      try {
+        const data = JSON.parse(res.text);
+        let out = "";
+        if (Array.isArray(data)) {
+          if (typeof data[0] === "string") out = data[0];
+          else if (Array.isArray(data[0]) && typeof data[0][0] === "string") out = data[0][0];
+        }
+        out = out.trim();
+        if (/[\u4e00-\u9fa5]/.test(out)) {
+          anyChinese = true;
+          translated.push(out);
+          await sleep(200);
+          continue;
+        }
+        // 個別短句／純人名署名不含中文字時容錯保留，避免整篇譯文作廢
+        if (out && batch.length <= 90 && batches.length > 1) {
+          translated.push(out);
+          await sleep(150);
+          continue;
+        }
+      } catch (e) {}
+    } else {
+      console.log(`[Translate:Clients5] status=${res.status}`);
+      if (res.status === 429 || res.status === 403) {
+        clients5Disabled = true;
+        translateHealth.fallback.clients5.limited = true;
+        return "";
+      }
+    }
+
+    failedBatches++;
+    if (failedBatches >= 2 || batches.length === 1) return "";
+  }
+  return anyChinese ? translated.join("\n\n") : "";
+}
+
+// 翻譯引擎 4：Google 行動網頁免 Key 翻譯（合併批次送出 ＋ 單段容錯）
+async function translateWithGoogleMobile(text) {
+  if (!text || gMobileDisabled) return "";
+  const batches = batchParagraphsForTranslate(text, 900);
+  const translated = [];
+  let anyChinese = false;
+  let failedBatches = 0;
+
+  for (const batch of batches) {
+    const url = "https://translate.google.com/m?sl=en&tl=zh-TW&hl=zh-TW&q=" + encodeURIComponent(batch);
     const res = await safeFetch(url, {
       headers: {
         "User-Agent": MOBILE_UA,
         "Accept-Language": "zh-HK,zh-TW;q=0.9,en;q=0.8"
       }
     }, 10000);
+
+    translateHealth.fallback.gmobile.lastStatus = res.status;
 
     if (res.status === 200 && res.text) {
       const m = res.text.match(/<div[^>]+class=["'](?:result-container|t0)["'][^>]*>([\s\S]*?)<\/div>/i);
@@ -1366,71 +1738,42 @@ async function translateWithGoogleMobile(text) {
           await sleep(200);
           continue;
         }
+        if (out && batch.length <= 90 && batches.length > 1) {
+          translated.push(out);
+          await sleep(150);
+          continue;
+        }
       }
     } else {
       console.log(`[Translate:GMobile] status=${res.status}`);
       if (res.status === 429 || res.status === 403) {
         gMobileDisabled = true;
+        translateHealth.fallback.gmobile.limited = true;
         return "";
       }
     }
-    return "";
+
+    failedBatches++;
+    if (failedBatches >= 2 || batches.length === 1) return "";
   }
   return anyChinese ? translated.join("\n\n") : "";
 }
 
-// 翻譯引擎 3：Google Chrome 擴充免 Key 接口（clients5）
-async function translateWithGoogleClients5(text) {
-  if (!text || clients5Disabled) return "";
-  const chunks = splitTextIntoChunks(text, 1000);
-  const translated = [];
-  let anyChinese = false;
-
-  for (const chunk of chunks) {
-    const url = "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=zh-TW&q=" + encodeURIComponent(chunk);
-    const res = await safeFetch(url, {
-      headers: { "User-Agent": BROWSER_UA }
-    }, 10000);
-
-    if (res.status === 200 && res.text) {
-      try {
-        const data = JSON.parse(res.text);
-        let out = "";
-        if (Array.isArray(data)) {
-          if (typeof data[0] === "string") out = data[0];
-          else if (Array.isArray(data[0]) && typeof data[0][0] === "string") out = data[0][0];
-        }
-        if (/[\u4e00-\u9fa5]/.test(out)) {
-          anyChinese = true;
-          translated.push(out.trim());
-          await sleep(200);
-          continue;
-        }
-      } catch (e) {}
-    } else {
-      console.log(`[Translate:Clients5] status=${res.status}`);
-      if (res.status === 429 || res.status === 403) {
-        clients5Disabled = true;
-        return "";
-      }
-    }
-    return "";
-  }
-  return anyChinese ? translated.join("\n\n") : "";
-}
-
-// 翻譯引擎 4：MyMemory 免費開放 API（終極保底）
+// 翻譯引擎 5：MyMemory 免費開放 API（終極保底，合併批次送出 ＋ 單段容錯）
 async function translateWithMyMemory(text) {
   if (!text) return "";
-  const chunks = splitTextIntoChunks(text, 440);
+  const batches = batchParagraphsForTranslate(text, 440);
   const translated = [];
   let anyChinese = false;
+  let failedBatches = 0;
 
-  for (const chunk of chunks) {
-    const url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(chunk) + "&langpair=en|zh-TW";
+  for (const batch of batches) {
+    const url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(batch) + "&langpair=en|zh-TW";
     const res = await safeFetch(url, {
       headers: { "User-Agent": BROWSER_UA }
     }, 10000);
+
+    translateHealth.fallback.mymemory.lastStatus = res.status;
 
     if (res.status === 200 && res.text) {
       try {
@@ -1442,11 +1785,18 @@ async function translateWithMyMemory(text) {
           await sleep(250);
           continue;
         }
+        if (out && !/MYMEMORY WARNING/i.test(out) && batch.length <= 90 && batches.length > 1) {
+          translated.push(decodeHtmlEntities(out));
+          await sleep(200);
+          continue;
+        }
       } catch (e) {}
     } else {
       console.log(`[Translate:MyMemory] status=${res.status}`);
     }
-    return "";
+
+    failedBatches++;
+    if (failedBatches >= 2 || batches.length === 1) return "";
   }
   return anyChinese ? translated.join("\n\n") : "";
 }
@@ -1457,31 +1807,41 @@ async function translateTextWithFallback(text) {
   const geminiRes = await translateWithGemini(text);
   if (geminiRes) {
     engineStats.gemini++;
-    return geminiRes;
+    return convertCommonSimplifiedChars(geminiRes);
   }
 
-  const gMobileRes = await translateWithGoogleMobile(text);
-  if (gMobileRes) {
-    engineStats.gmobile++;
-    return gMobileRes;
+  const groqRes = await translateWithGroq(text);
+  if (groqRes) {
+    engineStats.groq++;
+    return convertCommonSimplifiedChars(groqRes);
   }
 
   const clients5Res = await translateWithGoogleClients5(text);
   if (clients5Res) {
     engineStats.clients5++;
-    return clients5Res;
+    translateHealth.fallback.clients5.ok = engineStats.clients5;
+    return convertCommonSimplifiedChars(clients5Res);
+  }
+
+  const gMobileRes = await translateWithGoogleMobile(text);
+  if (gMobileRes) {
+    engineStats.gmobile++;
+    translateHealth.fallback.gmobile.ok = engineStats.gmobile;
+    return convertCommonSimplifiedChars(gMobileRes);
   }
 
   const myMemoryRes = await translateWithMyMemory(text);
   if (myMemoryRes) {
     engineStats.mymemory++;
-    return myMemoryRes;
+    translateHealth.fallback.mymemory.ok = engineStats.mymemory;
+    return convertCommonSimplifiedChars(myMemoryRes);
   }
 
   return text;
 }
 
 async function translateForeignArticles(items, previousPayload) {
+  initTranslateHealth();
   const prevCache = new Map();
   if (previousPayload && Array.isArray(previousPayload.items)) {
     for (const oldItem of previousPayload.items) {
@@ -1517,13 +1877,15 @@ async function translateForeignArticles(items, previousPayload) {
     }
   }
 
+  translateHealth.totalForeign = interleavedForeign.length;
+
   for (const item of interleavedForeign) {
     item.origTitle = item.origTitle || item.title;
 
     const cached = prevCache.get(item.link) || prevCache.get(item.origTitle);
     if (cached && cached.title && cached.body && cached.body.length >= 40) {
-      item.title = cached.title;
-      item.body = cached.body;
+      item.title = convertCommonSimplifiedChars(cached.title);
+      item.body = convertCommonSimplifiedChars(cached.body);
       item.isTranslated = true;
       cachedCount++;
       continue;
@@ -1533,13 +1895,13 @@ async function translateForeignArticles(items, previousPayload) {
       if (item.title && /[a-zA-Z]{4,}/.test(item.title)) {
         const tTitle = await translateTextWithFallback(item.title);
         if (/[\u4e00-\u9fa5]/.test(tTitle)) {
-          item.title = cleanHeadline(tTitle);
+          item.title = cleanHeadline(convertCommonSimplifiedChars(tTitle));
         }
       }
       if (item.body && /[a-zA-Z]{4,}/.test(item.body)) {
         const tBody = await translateTextWithFallback(item.body);
         if (/[\u4e00-\u9fa5]/.test(tBody)) {
-          item.body = cleanTruncatedTail(stripVideoFallbackNoise(tBody));
+          item.body = cleanTruncatedTail(stripVideoFallbackNoise(convertCommonSimplifiedChars(tBody)));
         }
       }
       const titleCnCount = ((item.title || "").match(/[\u4e00-\u9fa5]/g) || []).length;
@@ -1554,6 +1916,9 @@ async function translateForeignArticles(items, previousPayload) {
       item.isTranslated = false;
     }
   }
+
+  translateHealth.newlyTranslated = translatedCount;
+  translateHealth.reusedCache = cachedCount;
   console.log(`[Translate Summary] newly translated=${translatedCount}, reused from cache=${cachedCount}, engines=${JSON.stringify(engineStats)}`);
 }
 
@@ -2009,7 +2374,12 @@ async function main() {
   let cryptoCount = 0;
   const finalItems = [];
   for (const it of sortedAll) {
-    if (isSimplifiedArticle(it.title, it.body)) continue;
+    if (it.needTranslate && it.isTranslated) {
+      it.title = convertCommonSimplifiedChars(it.title || "");
+      it.body = convertCommonSimplifiedChars(it.body || "");
+    } else if (isSimplifiedArticle(it.title, it.body)) {
+      continue;
+    }
     it.body = cleanTruncatedTail(stripVideoFallbackNoise(it.body || ""));
     if (!it.body || it.body.trim().length < 18 || isSystemErrorNoise(it.body)) continue;
     if (isVideoProgramTitle(it.title) || isPromoOrBilingualNoise(it.title, it.link, it.body)) continue;
@@ -2071,6 +2441,7 @@ async function main() {
     version: APP_VERSION,
     updatedAt: formatHkShort(nowMs),
     fullUpdatedAt: formatHkFull(nowMs),
+    translateStats: buildTranslateStatsPayload(),
     sourceStats: Object.keys(rawStatsMap).map(k => rawStatsMap[k]),
     items: finalItems
   };
