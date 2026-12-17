@@ -207,6 +207,27 @@
     .force-crawl-btn:active:not(:disabled) { transform: scale(0.98); }
     .force-crawl-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .force-crawl-hint { font-size: 13px; color: var(--text-muted); margin-top: 8px; text-align: center; min-height: 18px; }
+    .api-status-box { margin: 4px 0 16px; padding: 13px 14px; background: #f8f9fa; border: 1px solid #e5e7eb; border-radius: 12px; }
+    body.dark-mode .api-status-box { background: #20242b; border-color: #323741; }
+    .api-status-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .api-status-title { font-size: 14px; font-weight: 800; color: var(--text-main); display: inline-flex; align-items: center; gap: 5px; }
+    .api-status-summary { font-size: 12px; font-weight: 700; color: var(--text-muted); background: rgba(0,0,0,0.05); padding: 3px 9px; border-radius: 999px; }
+    body.dark-mode .api-status-summary { background: rgba(255,255,255,0.08); }
+    .api-status-rows { display: flex; flex-direction: column; gap: 8px; }
+    .api-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; background: #ffffff; border: 1px solid #eceef0; border-radius: 9px; font-size: 13.5px; }
+    body.dark-mode .api-row { background: #181b20; border-color: #2b3038; }
+    .api-row-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .api-row-name { font-weight: 700; color: var(--text-main); font-size: 13.5px; }
+    .api-row-model { font-size: 11.5px; color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; word-break: break-all; }
+    .api-row-state { font-size: 12.5px; font-weight: 700; color: var(--text-sub); text-align: right; white-space: nowrap; flex-shrink: 0; }
+    .api-row-state.st-ok { color: #047857; }
+    .api-row-state.st-warn { color: #b45309; }
+    .api-row-state.st-err { color: #be123c; }
+    .api-row-state.st-idle { color: var(--text-muted); }
+    body.dark-mode .api-row-state.st-ok { color: #6ee7b7; }
+    body.dark-mode .api-row-state.st-warn { color: #fcd34d; }
+    body.dark-mode .api-row-state.st-err { color: #fda4af; }
+    .api-status-empty { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -358,7 +379,7 @@
       <div class="footer-bottom">
         <p>本站提供無廣告純文字導讀與重點摘要，相片及影片版權歸原媒體所有。點擊右上角「更新時間按鈕」即可隨時拉取最新同步消息。</p>
         <div class="about-ver-row">
-          <span class="about-ver-tag" id="aboutVerTag">ver 3.6</span>
+          <span class="about-ver-tag" id="aboutVerTag">ver 3.8</span>
         </div>
       </div>
     </div>
@@ -380,6 +401,7 @@
         <button class="force-crawl-btn" id="forceCrawlBtn" onclick="triggerForceCrawl()">🚀 強制後台重抓最新新聞</button>
         <div class="force-crawl-hint" id="forceCrawlHint"></div>
       </div>
+      <div class="api-status-box" id="apiStatusBox"></div>
       <div class="status-list" id="statusList"></div>
     </div>
   </div>
@@ -411,7 +433,7 @@
     const READ_HISTORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
     const IOS_TIP_SHOWN_KEY = "r_news_ios_7day_tip_shown";
 
-    let NEWS_STATE = { version: "ver 3.6", updatedAt: "--/-- --:--", fullUpdatedAt: "", sourceStats: [], items: [] };
+    let NEWS_STATE = { version: "ver 3.8", updatedAt: "--/-- --:--", fullUpdatedAt: "", translateStats: null, sourceStats: [], items: [] };
     let currentCategory = "全部";
     let visibleCount = PAGE_SIZE;
     let lastFetchedAtMs = 0;
@@ -478,7 +500,7 @@
         lastFetchedAtMs = Date.now();
         if (isManual) visibleCount = PAGE_SIZE;
 
-        const rawVer = (NEWS_STATE.version || "ver 3.6").replace(/^v(?=\d)/i, "ver ");
+        const rawVer = (NEWS_STATE.version || "ver 3.8").replace(/^v(?=\d)/i, "ver ");
         const aboutVerEl = document.getElementById("aboutVerTag");
         if (aboutVerEl) aboutVerEl.textContent = rawVer;
 
@@ -953,6 +975,118 @@
       }
     }
 
+    function formatAiEngineDisplay(slot, allCached) {
+      if (!slot) return { text: "⚪ 未知", cls: "st-idle" };
+      const st = slot.status || "idle";
+      const ok = slot.ok || 0;
+      const code = slot.lastStatus || 0;
+      if (st === "no_key") return { text: "⚪ 未設定 Key", cls: "st-idle" };
+      if (st === "idle") {
+        return {
+          text: allCached ? "⚪ 待機 (全重用快取)" : "⚪ 待機 (未需調用)",
+          cls: "st-idle"
+        };
+      }
+      if (st === "ok") {
+        return { text: "🟢 正常 (本輪 " + ok + " 次)", cls: "st-ok" };
+      }
+      if (st === "busy") {
+        return {
+          text: "🟡 繁忙 (503)" + (ok > 0 ? " · 成功 " + ok + " 次" : ""),
+          cls: "st-warn"
+        };
+      }
+      if (st === "rate_limited") {
+        return {
+          text: "🟡 限流 (429)" + (ok > 0 ? " · 成功 " + ok + " 次" : ""),
+          cls: "st-warn"
+        };
+      }
+      return {
+        text: "🔴 異常" + (code ? " (" + code + ")" : "") + (ok > 0 ? " · 成功 " + ok + " 次" : ""),
+        cls: "st-err"
+      };
+    }
+
+    function renderApiStatusBox() {
+      const box = document.getElementById("apiStatusBox");
+      if (!box) return;
+      const ts = NEWS_STATE.translateStats;
+      if (!ts) {
+        box.innerHTML = `
+          <div class="api-status-header">
+            <span class="api-status-title">🤖 外電翻譯 API 狀態</span>
+            <span class="api-status-summary">尚未同步</span>
+          </div>
+          <div class="api-status-empty">目前資料為舊版後台產出，待 ver 3.8 後台完成首次抓取後，即會自動顯示 Gemini、Groq 及備援線狀態。</div>
+        `;
+        return;
+      }
+
+      const newly = ts.newlyTranslated || 0;
+      const cached = ts.reusedCache || 0;
+      const allCached = newly === 0 && cached > 0;
+      const gemDisp = formatAiEngineDisplay(ts.gemini, allCached);
+      const groqDisp = formatAiEngineDisplay(ts.groq, allCached);
+
+      const fb = ts.fallback || {};
+      const c5 = fb.clients5 || { ok: 0, limited: false };
+      const gm = fb.gmobile || { ok: 0, limited: false };
+      const mm = fb.mymemory || { ok: 0 };
+      const fbTotal = (c5.ok || 0) + (gm.ok || 0) + (mm.ok || 0);
+      const fbParts = [];
+      if (c5.ok > 0) fbParts.push("Clients5 " + c5.ok);
+      if (gm.ok > 0) fbParts.push("GMobile " + gm.ok);
+      if (mm.ok > 0) fbParts.push("MyMemory " + mm.ok);
+
+      let fbText = "⚪ 待機 (未需接手)";
+      let fbCls = "st-idle";
+      if (fbTotal > 0) {
+        fbText = "🟢 已接手 (" + fbParts.join(" · ") + ")";
+        fbCls = "st-ok";
+      }
+      const limNotes = [];
+      if (c5.limited) limNotes.push("Clients5 限流");
+      if (gm.limited) limNotes.push("GMobile 限流");
+      if (limNotes.length > 0) {
+        fbText = (fbTotal > 0 ? "🟡 " + fbParts.join(" · ") + " · " : "🟡 ") + limNotes.join("/");
+        fbCls = "st-warn";
+      }
+
+      const gemModel = (ts.gemini && ts.gemini.model) ? ts.gemini.model : "gemini-3.5-flash-lite";
+      const groqModel = (ts.groq && ts.groq.model) ? ts.groq.model : "openai/gpt-oss-120b";
+
+      box.innerHTML = `
+        <div class="api-status-header">
+          <span class="api-status-title">🤖 外電翻譯 API 狀態</span>
+          <span class="api-status-summary">新譯 ${newly} 篇 · 快取 ${cached} 篇</span>
+        </div>
+        <div class="api-status-rows">
+          <div class="api-row">
+            <div class="api-row-left">
+              <span class="api-row-name">1. Gemini API（主力）</span>
+              <span class="api-row-model">${escapeHtml(gemModel)}</span>
+            </div>
+            <span class="api-row-state ${gemDisp.cls}">${escapeHtml(gemDisp.text)}</span>
+          </div>
+          <div class="api-row">
+            <div class="api-row-left">
+              <span class="api-row-name">2. Groq API（獨立後備）</span>
+              <span class="api-row-model">${escapeHtml(groqModel)}</span>
+            </div>
+            <span class="api-row-state ${groqDisp.cls}">${escapeHtml(groqDisp.text)}</span>
+          </div>
+          <div class="api-row">
+            <div class="api-row-left">
+              <span class="api-row-name">3. 免 Key 備援線</span>
+              <span class="api-row-model">Clients5 / GMobile / MyMemory</span>
+            </div>
+            <span class="api-row-state ${fbCls}">${escapeHtml(fbText)}</span>
+          </div>
+        </div>
+      `;
+    }
+
     function openStatusModal() {
       const metaEl = document.getElementById("statusMeta");
       const badgeEl = document.getElementById("statusHealthBadge");
@@ -960,6 +1094,7 @@
       const totalCount = (NEWS_STATE.items || []).length;
       metaEl.textContent = "🕒 最後同步：" + (NEWS_STATE.fullUpdatedAt || NEWS_STATE.updatedAt) + "  |  📦 全站精選：" + totalCount + " 則";
 
+      renderApiStatusBox();
       listEl.innerHTML = "";
       const stats = NEWS_STATE.sourceStats || [];
       let errorCount = 0;
