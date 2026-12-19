@@ -1,4 +1,5 @@
-// R! News 唯讀外電抓源實測腳本（不寫入 news.json、不觸碰現有系統、不消耗任何翻譯 API）
+// R! News 唯讀美聯社（AP News）借道抓源實測腳本
+// 100% 唯讀：不寫入 news.json、不改動 ver 3.8、不消耗任何 Gemini/Groq API
 const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
 
 async function safeFetch(url, options = {}, timeoutMs = 12000) {
@@ -25,6 +26,8 @@ function decodeHtmlEntities(str) {
     .replace(/&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&ndash;/gi, "–")
     .replace(/&#8230;/g, "...")
     .replace(/&#(\d+);/g, (_, c) => String.fromCharCode(parseInt(c, 10)))
     .replace(/&#x([0-9a-fA-F]+);/g, (_, c) => String.fromCharCode(parseInt(c, 16)));
@@ -50,7 +53,7 @@ function unwrapRedirectUrl(url) {
   return url.trim();
 }
 
-function parseRssBasic(xmlText, limit = 10) {
+function parseRssBasic(xmlText, limit = 12) {
   const out = [];
   const items = (xmlText || "").match(/<item[\s\S]*?<\/item>/gi) || [];
   for (const raw of items) {
@@ -59,7 +62,7 @@ function parseRssBasic(xmlText, limit = 10) {
     const pubDate = extractXmlTag(raw, "pubDate") || extractXmlTag(raw, "dc:date");
     const desc = stripHtmlTags(extractXmlTag(raw, "description"));
     if (!title || !link) continue;
-    out.push({ title, link, pubDate, desc, rawItem: raw });
+    out.push({ title, link, pubDate, desc });
     if (out.length >= limit) break;
   }
   return out;
@@ -127,22 +130,35 @@ function extractPublishTime(html) {
   return "";
 }
 
+function cleanSyndicatorPrefix(text) {
+  if (!text) return "";
+  // 清理 AOL/Yahoo 首段偶見嘅 "0 Share ... UTC" 分享與時間列
+  return text
+    .replace(/^\d+\s+Share\s+(?:By\s+[^,]+(?:,\s*[^,]+)*\s+)?(?:Updated\s+)?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+[A-Za-z]+\s+\d{1,2},\s+\d{4}\s+at\s+\d{1,2}:\d{2}\s*(?:AM|PM)\s+(?:UTC|GMT|EST|EDT|PST|PDT)\s*/i, "")
+    .trim();
+}
+
 function extractArticleParagraphs(html, maxParas = 12) {
   if (!html) return [];
   const cleaned = html
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<(script|style|header|nav|footer|aside|figure|figcaption|iframe|noscript|blockquote)[\s\S]*?<\/\1>/gi, "");
 
-  const scopeMatch = cleaned.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
-  const block = scopeMatch ? scopeMatch[1] : cleaned;
+  // 優先嘗試 Yahoo/AOL 常見正文容器，再回退 <article>
+  const bodyContainer =
+    cleaned.match(/<div[^>]+class=["'][^"']*caas-body[^"']*["'][^>]*>([\s\S]*?)<\/div>\s*<(?:div|section)[^>]+class=["'][^"']*(?:caas-footer|caas-readmore|caas-share)/i) ||
+    cleaned.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
+  const block = bodyContainer ? bodyContainer[1] : cleaned;
 
-  const junkRe = /(All rights reserved|Privacy Policy|Terms of Use|Subscribe to|Sign up for|Newsletter|Cookie|Click here to|Download the app|Read more:|Watch:|Follow us|Copyright ©|Advertisement|This material may not be published|Associated Press text, photo|Our Standards: The Thomson Reuters)/i;
+  const junkRe = /(All rights reserved|Privacy Policy|Terms of Use|Subscribe to|Sign up for|Newsletter|Cookie|Click here to|Download the app|Read more:|Watch:|Follow us|Copyright ©|Advertisement|This material may not be published|Associated Press text, photo|Our Standards: The Thomson Reuters|Copyright \d{4} The Associated Press|___\s*Follow AP)/i;
 
   const paras = [];
   const pRe = /<p[^>]*>([\s\S]*?)<\/p>/gi;
   let m;
   while ((m = pRe.exec(block)) !== null) {
-    const t = stripHtmlTags(m[1]);
+    let t = cleanSyndicatorPrefix(stripHtmlTags(m[1]));
+    // 跳過純記者署名短行
+    if (/^By\s+[A-Z][a-zA-Z.'-]+(?:\s+[A-Z][a-zA-Z.'-]+){0,6}$/.test(t)) continue;
     if (t.length < 35 || junkRe.test(t)) continue;
     if (!paras.includes(t)) paras.push(t);
     if (paras.length >= maxParas) break;
@@ -154,7 +170,7 @@ function extractArticleParagraphs(html, maxParas = 12) {
     if (ldMatch && ldMatch[1]) {
       try {
         const body = JSON.parse('"' + ldMatch[1] + '"');
-        const split = body.split(/\n+/).map(s => s.trim()).filter(s => s.length >= 35 && !junkRe.test(s));
+        const split = body.split(/\n+/).map(s => cleanSyndicatorPrefix(s.trim())).filter(s => s.length >= 35 && !junkRe.test(s));
         if (split.length > paras.length) return split.slice(0, maxParas);
       } catch {}
     }
@@ -162,42 +178,32 @@ function extractArticleParagraphs(html, maxParas = 12) {
   return paras;
 }
 
-function verifyReutersOnAol(html) {
+function verifyApCredit(html, paras) {
   const head = (html.match(/<head[\s\S]*?<\/head>/i) || [""])[0];
   const ld = (html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || []).join(" ");
-  const attr = (html.match(/<div[^>]+class=["'][^"']*(?:caas-attr|byline|provider)[^"']*["'][^>]*>[\s\S]{0,1500}<\/div>/gi) || []).join(" ");
-  const metaArea = head + " " + ld + " " + attr;
+  const attr = (html.match(/<div[^>]+class=["'][^"']*(?:caas-attr|byline|provider)[^"']*["'][^>]*>[\s\S]{0,1800}<\/div>/gi) || []).join(" ");
+  const leadText = (paras || []).slice(0, 2).join(" ");
 
-  const nonReutersProvider = /"(?:provider|publisher|author)"\s*:\s*\{[^}]*(?:The Guardian|CNN|USA Today|Associated Press|Bloomberg|Fox News|NBC News|CBS News|ABC News|HuffPost|BuzzFeed|Daily Mail|Business Insider|Politico|Axios)/i.test(ld);
-  if (nonReutersProvider && !/"(?:provider|publisher|author)"\s*:\s*\{[^}]*Reuters/i.test(ld)) {
-    return { isReuters: false, reason: "non-Reuters provider in JSON-LD" };
+  const hasApInLd = /"(?:provider|publisher|author|sourceOrganization|creator)"\s*:\s*(?:\[?\s*\{[^}]*Associated Press|"Associated Press"|"The Associated Press")/i.test(ld);
+  const hasApDateline = /\(AP\)\s*[—–-]/.test(leadText) || /\(AP\)\s*[—–-]/.test(html.slice(0, 35000));
+  const hasApByline = /\b(?:By\s+(?:The\s+)?Associated Press|Associated Press\s+writer)\b/i.test(attr + " " + head + " " + html.slice(0, 25000)) ||
+                      /alt=["'][^"']*Associated Press[^"']*["']/i.test(attr);
+
+  const nonApProvider = /"(?:provider|publisher|author)"\s*:\s*\{[^}]*(?:Reuters|AFP|Agence France-Presse|The Guardian|CNN|USA Today|Bloomberg|Fox News|NBC News|CBS News|HuffPost|BuzzFeed|Daily Mail|Business Insider|Politico|Axios|Newsweek|People|Entertainment Weekly)/i.test(ld);
+
+  if (hasApInLd || hasApDateline) {
+    return { isAp: true, reason: hasApInLd ? "strict JSON-LD AP" : "AP dateline (AP) —" };
   }
-  const hasReuters = /"(?:provider|publisher|author)"\s*:\s*\{[^}]*Reuters/i.test(ld) ||
-                     /\b(?:By\s+Reuters|\(Reuters\)|reuters\.com)\b/i.test(metaArea + " " + html.slice(0, 25000)) ||
-                     /alt=["'][^"']*Reuters[^"']*["']/i.test(attr);
-  return { isReuters: hasReuters, reason: hasReuters ? "verified Reuters credit" : "no Reuters credit found" };
+  if (hasApByline && !nonApProvider) {
+    return { isAp: true, reason: "verified AP byline" };
+  }
+  if (nonApProvider) {
+    return { isAp: false, reason: "non-AP provider in JSON-LD" };
+  }
+  return { isAp: false, reason: "no AP credit found" };
 }
 
-function verifyReutersOnCna(html) {
-  // CNA 會在文尾或結構化資料標註 "Source: Reuters"（而自家原創為 "Source: CNA"）
-  const ld = (html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || []).join(" ");
-  const plain = stripHtmlTags(html);
-
-  const isSourceReuters = /\bSource\s*:\s*Reuters\b/i.test(plain) ||
-                          /"source"\s*:\s*"Reuters"/i.test(html) ||
-                          /"author"\s*:\s*\[?\s*\{\s*"@type"\s*:\s*"Organization"\s*,\s*"name"\s*:\s*"Reuters"/i.test(ld);
-  const isSourceCna = /\bSource\s*:\s*CNA\b/i.test(plain);
-  const isSourceAfp = /\bSource\s*:\s*AFP\b/i.test(plain);
-
-  if (isSourceReuters && !isSourceCna) {
-    return { isReuters: true, reason: "strict Source: Reuters" };
-  }
-  if (isSourceCna) return { isReuters: false, reason: "CNA original (skip)" };
-  if (isSourceAfp) return { isReuters: false, reason: "AFP wire (skip)" };
-  return { isReuters: false, reason: "unverified / non-Reuters source" };
-}
-
-async function testFeed({ label, feedUrl, mode, sampleLimit = 6 }) {
+async function testFeed({ label, feedUrl, sampleLimit = 6 }) {
   console.log("\n============================================================");
   console.log(`🧪 [${label}]`);
   console.log(`Feed: ${feedUrl}`);
@@ -216,22 +222,7 @@ async function testFeed({ label, feedUrl, mode, sampleLimit = 6 }) {
     return { label, feedStatus: res.status, rssCount: 0, tested: 0, ok200: 0, verified: 0, fullText: 0, blocked: 0 };
   }
 
-  let items = [];
-  if (mode === "ap_hub") {
-    const linkSet = new Set();
-    const re = /href=["'](https?:\/\/apnews\.com\/article\/[a-z0-9-]+)["']/gi;
-    let m;
-    while ((m = re.exec(res.text)) !== null) {
-      if (!linkSet.has(m[1])) {
-        linkSet.add(m[1]);
-        items.push({ title: m[1].split("/article/")[1].slice(0, 60), link: m[1] });
-      }
-      if (items.length >= 20) break;
-    }
-  } else {
-    items = parseRssBasic(res.text, mode === "cna_reuters" ? 20 : 12);
-  }
-
+  const items = parseRssBasic(res.text, 12);
   console.log(`發現條目數：${items.length}（抽測前 ${Math.min(sampleLimit, items.length)} 篇）`);
 
   const stats = { label, feedStatus: res.status, rssCount: items.length, tested: 0, ok200: 0, verified: 0, fullText: 0, blocked: 0 };
@@ -258,84 +249,53 @@ async function testFeed({ label, feedUrl, mode, sampleLimit = 6 }) {
     }
     stats.ok200++;
 
-    let credit = { isReuters: true, reason: "AP direct" };
-    if (mode === "aol_reuters") credit = verifyReutersOnAol(page.text);
-    if (mode === "cna_reuters") credit = verifyReutersOnCna(page.text);
-
     const paras = extractArticleParagraphs(page.text, 12);
+    const credit = verifyApCredit(page.text, paras);
     const totalChars = paras.join("\n\n").length;
     const pub = extractPublishTime(page.text);
 
-    if (credit.isReuters) stats.verified++;
-    const isFull = credit.isReuters && paras.length >= 3 && totalChars >= 500;
+    if (credit.isAp) stats.verified++;
+    const isFull = credit.isAp && paras.length >= 3 && totalChars >= 500;
     if (isFull) stats.fullText++;
 
-    const tag = isFull ? "✅ 長文達標" : (credit.isReuters ? "⚠️ 偏短" : "⏭️ 非目標署名");
+    const tag = isFull ? "✅ 長文達標" : (credit.isAp ? "⚠️ 偏短" : "⏭️ 非 AP 署名");
     console.log(`  [${stats.tested}] ${tag} | ${credit.reason} | ${paras.length}段 / ${totalChars}字 | pub=${pub || "N/A"}`);
     console.log(`      標題: ${it.title.slice(0, 85)}`);
     console.log(`      網址: ${page.finalUrl.slice(0, 95)}`);
-    if (paras[0]) console.log(`      首段: ${paras[0].slice(0, 110)}...`);
+    if (paras[0]) console.log(`      首段: ${paras[0].slice(0, 115)}...`);
   }
 
   return stats;
 }
 
 async function main() {
-  console.log("🚀 R! News 外電抓源唯讀實測開始（GitHub Actions 實機環境）");
+  console.log("🚀 R! News 美聯社（AP News）借道抓源唯讀實測開始");
   console.log("時間 (UTC):", new Date().toISOString());
 
   const tests = [
-    // 1. AOL News（轉載路透社）
     {
-      label: "AOL News (Google RSS → Reuters)",
-      feedUrl: "https://news.google.com/rss/search?q=site:aol.com+Reuters+world+when:2d&hl=en-US&gl=US&ceid=US:en",
-      mode: "aol_reuters",
+      label: "AOL News (Google RSS → Associated Press)",
+      feedUrl: "https://news.google.com/rss/search?q=site:aol.com+%22Associated+Press%22+world+when:2d&hl=en-US&gl=US&ceid=US:en",
       sampleLimit: 6
     },
     {
-      label: "AOL News (Bing RSS → Reuters)",
-      feedUrl: "https://www.bing.com/news/search?q=site:aol.com+Reuters+world&setmkt=en-US&format=rss",
-      mode: "aol_reuters",
-      sampleLimit: 6
-    },
-
-    // 2. 新加坡 CNA（嚴格驗明 Source: Reuters）
-    {
-      label: "新加坡 CNA (官方 World RSS → 驗明 Reuters)",
-      feedUrl: "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6311",
-      mode: "cna_reuters",
-      sampleLimit: 10
-    },
-    {
-      label: "新加坡 CNA (官方 Latest RSS → 驗明 Reuters)",
-      feedUrl: "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml",
-      mode: "cna_reuters",
-      sampleLimit: 10
-    },
-    {
-      label: "新加坡 CNA (Bing RSS → 驗明 Reuters)",
-      feedUrl: "https://www.bing.com/news/search?q=site:channelnewsasia.com+%22Source:+Reuters%22+world&setmkt=en-US&format=rss",
-      mode: "cna_reuters",
-      sampleLimit: 6
-    },
-
-    // 3. 美聯社 AP News
-    {
-      label: "美聯社 AP News (官網 World Hub 直連)",
-      feedUrl: "https://apnews.com/world-news",
-      mode: "ap_hub",
+      label: "AOL News (Bing RSS → Associated Press)",
+      feedUrl: "https://www.bing.com/news/search?q=site:aol.com+%22Associated+Press%22+world&setmkt=en-US&format=rss",
       sampleLimit: 6
     },
     {
-      label: "美聯社 AP News (Google RSS)",
-      feedUrl: "https://news.google.com/rss/search?q=site:apnews.com/article+world+when:1d&hl=en-US&gl=US&ceid=US:en",
-      mode: "ap_rss",
+      label: "Yahoo News (Google RSS → Associated Press)",
+      feedUrl: "https://news.google.com/rss/search?q=(site:news.yahoo.com+OR+site:yahoo.com/news)+%22Associated+Press%22+world+when:2d&hl=en-US&gl=US&ceid=US:en",
       sampleLimit: 6
     },
     {
-      label: "美聯社 AP News (Bing RSS)",
-      feedUrl: "https://www.bing.com/news/search?q=site:apnews.com/article+world&setmkt=en-US&format=rss",
-      mode: "ap_rss",
+      label: "Yahoo News (Bing RSS → Associated Press)",
+      feedUrl: "https://www.bing.com/news/search?q=site:yahoo.com+%22Associated+Press%22+world&setmkt=en-US&format=rss",
+      sampleLimit: 6
+    },
+    {
+      label: "ABC News International Wire (Google RSS → AP)",
+      feedUrl: "https://news.google.com/rss/search?q=site:abcnews.go.com/International/wireStory+when:2d&hl=en-US&gl=US&ceid=US:en",
       sampleLimit: 6
     }
   ];
@@ -346,12 +306,12 @@ async function main() {
   }
 
   console.log("\n============================================================");
-  console.log("📊 實測總結（純唯讀，未改動任何正式檔案）");
+  console.log("📊 美聯社（AP News）借道實測總結（純唯讀，未改動任何正式檔案）");
   console.log("------------------------------------------------------------");
   for (const s of summary) {
     console.log(
       `${s.label}\n` +
-      `  Feed HTTP=${s.feedStatus} | RSS見 ${s.rssCount} 條 | 抽測 ${s.tested} | 暢通(200) ${s.ok200} | 擋牆 ${s.blocked} | 驗明目標 ${s.verified} | 長文達標(>=3段/500字) ${s.fullText}`
+      `  Feed HTTP=${s.feedStatus} | RSS見 ${s.rssCount} 條 | 抽測 ${s.tested} | 暢通(200) ${s.ok200} | 擋牆 ${s.blocked} | 驗明 AP ${s.verified} | 長文達標(>=3段/500字) ${s.fullText}`
     );
   }
   console.log("============================================================");
