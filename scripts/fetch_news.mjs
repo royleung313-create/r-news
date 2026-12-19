@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-const APP_VERSION = "ver 3.8";
+const APP_VERSION = "ver 3.9";
 const MAX_TOTAL_NEWS = 280;
 const MAX_NEWS_AGE_MS = 60 * 60 * 60 * 1000;
 const BREAKING_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -346,7 +346,7 @@ function smartCorrectCategory(defaultCat, title, body, xmlCategoryText, sourceNa
     if (hasIntlMention) return "國際";
   }
 
-  if (cat === "國際" && hasHkMention && !hasIntlMention && !/(BBC|Reuters|路透社|Now 國際|自由國際|中央社國際|RTHK國際)/.test(sourceName || "")) {
+  if (cat === "國際" && hasHkMention && !hasIntlMention && !/(BBC|Reuters|路透社|AP|美聯社|Now 國際|自由國際|中央社國際|RTHK國際)/.test(sourceName || "")) {
     return "港聞";
   }
 
@@ -406,9 +406,13 @@ function getNewsSourcesConfig() {
 
     // 🌍 國際
     { category: "國際", sourceName: "BBC News", statGroup: "BBC News", url: "https://feeds.bbci.co.uk/news/world/rss.xml", maxCount: 10, priority: 13, needTranslate: true },
-    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://news.google.com/rss/search?q=site:news.yahoo.com+Reuters+world+when:2d&hl=en-US&gl=US&ceid=US:en", maxCount: 8, priority: 13, needTranslate: true },
-    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://www.bing.com/news/search?q=site:yahoo.com+Reuters+world&setmkt=en-US&format=rss", maxCount: 7, priority: 13, needTranslate: true },
-    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://www.bing.com/news/search?q=site:reuters.com+world&setmkt=en-US&format=rss", maxCount: 8, priority: 12, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://news.google.com/rss/search?q=site:aol.com+Reuters+world+when:2d&hl=en-US&gl=US&ceid=US:en", maxCount: 8, priority: 13, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://www.bing.com/news/search?q=site:aol.com+Reuters+world&setmkt=en-US&format=rss", maxCount: 7, priority: 13, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6311", maxCount: 12, priority: 12, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://news.google.com/rss/search?q=site:news.yahoo.com+Reuters+world+when:2d&hl=en-US&gl=US&ceid=US:en", maxCount: 5, priority: 11, needTranslate: true },
+    { category: "國際", sourceName: "Reuters 路透社", statGroup: "路透社 Reuters", url: "https://www.bing.com/news/search?q=site:yahoo.com+Reuters+world&setmkt=en-US&format=rss", maxCount: 4, priority: 11, needTranslate: true },
+    { category: "國際", sourceName: "AP 美聯社", statGroup: "美聯社 AP News", url: "https://news.google.com/rss/search?q=site:aol.com+%22Associated+Press%22+world+when:2d&hl=en-US&gl=US&ceid=US:en", maxCount: 6, priority: 13, needTranslate: true },
+    { category: "國際", sourceName: "AP 美聯社", statGroup: "美聯社 AP News", url: "https://www.bing.com/news/search?q=site:aol.com+%22Associated+Press%22+world&setmkt=en-US&format=rss", maxCount: 6, priority: 13, needTranslate: true },
     { category: "國際", sourceName: "Now 國際", statGroup: "Now 新聞", url: "https://www.bing.com/news/search?q=site:news.now.com+%E5%9C%8B%E9%9A%9B&setmkt=zh-HK&format=rss", maxCount: 6, priority: 10 },
     { category: "國際", sourceName: "自由國際", statGroup: "自由時報", url: "https://news.ltn.com.tw/rss/world.xml", maxCount: 5, priority: 8 },
     { category: "國際", sourceName: "中央社國際", statGroup: "中央社 CNA", url: "https://feeds.feedburner.com/rsscna/intworld", maxCount: 2, priority: 6 },
@@ -662,7 +666,7 @@ function extractTitleBigrams(title) {
 
 function extractEnglishWords(title) {
   if (!title) return [];
-  const stopWords = ["with", "from", "that", "this", "have", "more", "after", "over", "into", "says", "said", "amid", "what", "when", "where", "news", "world", "reuters", "bbc"];
+  const stopWords = ["with", "from", "that", "this", "have", "more", "after", "over", "into", "says", "said", "amid", "what", "when", "where", "news", "world", "reuters", "bbc", "associated", "press", "aol", "cna"];
   const rawWords = title.toLowerCase().match(/[a-z0-9]{4,}/g) || [];
   const words = [];
   for (const w of rawWords) {
@@ -695,7 +699,10 @@ function parseRssXml(xmlText, srcConfig, nowMs) {
     if (isTheCollectiveNonNews(link)) continue;
     if (link.includes("hkej.com") && /\/dailynews\//i.test(link)) continue;
     if (/(Media\s*OutReach|PR\s*Newswire|Business\s*Wire|GlobeNewswire|ACCESSWIRE|ACN\s*Newswire|美通社)/i.test(rawItem)) continue;
-    if (srcConfig.statGroup === "路透社 Reuters" && /(BuzzFeed|Bored\s*Panda|YourTango|Delish|Tasting\s*Table|Parade|Page\s*Six|Best\s*Life|HuffPost|Daily\s*Mail|Eat\s*This)/i.test(rawItem)) continue;
+    if ((srcConfig.statGroup === "路透社 Reuters" || srcConfig.statGroup === "美聯社 AP News") && /(BuzzFeed|Bored\s*Panda|YourTango|Delish|Tasting\s*Table|Parade|Page\s*Six|Best\s*Life|HuffPost|Daily\s*Mail|Eat\s*This)/i.test(rawItem)) continue;
+    if (srcConfig.statGroup === "路透社 Reuters" && link.includes("channelnewsasia.com") && /(\/lifestyle\/|\/commentary\/|\/cna-insider\/|\/singapore\/|\/sport\/|\/today\/)/i.test(link)) continue;
+    if (srcConfig.statGroup === "美聯社 AP News" && /\b(?:top\s+photos\s+of\s+the\s+(?:day|week)|photos\s+of\s+the\s+(?:day|week)|in\s+photos|photo\s+gallery|AP\s+photojournalists)\b/i.test(title)) continue;
+    if ((srcConfig.statGroup === "路透社 Reuters" || srcConfig.statGroup === "美聯社 AP News") && /\b(?:triple-double|college\s+sports|NBA|NFL|MLB|NHL|NCAA|touchdown|quarterback|playoffs|home\s+run|World\s+Series|Super\s+Bowl|box\s+score)\b/i.test(title)) continue;
     const rssReutersHint = srcConfig.statGroup === "路透社 Reuters" && /\bReuters\b/i.test(rawItem);
     if (srcConfig.statGroup === "商業電台" && link.includes("yahoo.com") && /(unwire|New\s*MobileLife|ezone|PCM|TechRitual|流動日報|Media\s*OutReach|PR\s*Newswire|Business\s*Wire|GlobeNewswire|星島|香港01|東網|東方日報|明報|信報|經濟日報|am730|Now\s*新聞|有線新聞)/i.test(rawItem)) continue;
     const rssCrhkHint = srcConfig.statGroup === "商業電台" && /(商業電台|商台新聞|Commercial\s*Radio|881903)/i.test(rawItem);
@@ -800,7 +807,11 @@ async function resolveGoogleNewsUrls(items) {
     const sgMatch = res.text.match(/data-n-a-sg=["']([^"']+)["']/);
     const tsMatch = res.text.match(/data-n-a-ts=["']([^"']+)["']/);
     if (sgMatch && tsMatch) {
-      const innerPayload = ["garturlreq", [["zh-HK", "HK", ["FINANCE_TOP_INDICES", "WEB_TEST_1_0_0"], null, null, 1, 1, "HK:zh-Hant", null, 480, null, null, null, null, null, 0, 1], "zh-HK", "HK", 1, [2, 4, 8], 1, 1, null, 0, 0, null, 0], gnewsTargets[i].articleId, Number(tsMatch[1]), sgMatch[1]];
+      const isForeignTarget = !!(items[gnewsTargets[i].index] && items[gnewsTargets[i].index].needTranslate);
+      const glLang = isForeignTarget ? "en-US" : "zh-HK";
+      const glCountry = isForeignTarget ? "US" : "HK";
+      const glCeid = isForeignTarget ? "US:en" : "HK:zh-Hant";
+      const innerPayload = ["garturlreq", [[glLang, glCountry, ["FINANCE_TOP_INDICES", "WEB_TEST_1_0_0"], null, null, 1, 1, glCeid, null, 480, null, null, null, null, null, 0, 1], glLang, glCountry, 1, [2, 4, 8], 1, 1, null, 0, 0, null, 0], gnewsTargets[i].articleId, Number(tsMatch[1]), sgMatch[1]];
       const fReq = [[["Fbv4je", JSON.stringify(innerPayload), null, "generic"]]];
       rpcRequests.push({
         url: "https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je",
@@ -828,10 +839,13 @@ async function enrichArticlesDeepContent(items, nowMs) {
   const targets = [];
   items.forEach((item, index) => {
     item.body = stripVideoFallbackNoise(item.body);
-    const needsYahooVerify = item.link && item.link.includes("yahoo.com") &&
-      (item.statGroup === "商業電台" || item.statGroup === "路透社 Reuters");
+    const needsWireVerify = item.link && (
+      (item.link.includes("yahoo.com") && (item.statGroup === "商業電台" || item.statGroup === "路透社 Reuters")) ||
+      (item.link.includes("aol.com") && (item.statGroup === "路透社 Reuters" || item.statGroup === "美聯社 AP News")) ||
+      (item.link.includes("channelnewsasia.com") && item.statGroup === "路透社 Reuters")
+    );
     const needsTitleFix = isMalformedHeadline(item.title);
-    if ((needsDeepContentFetch(item.body) || item.isDefaultOneAm || needsYahooVerify || needsTitleFix) &&
+    if ((needsDeepContentFetch(item.body) || item.isDefaultOneAm || needsWireVerify || needsTitleFix) &&
         item.link && item.link.startsWith("http") && !item.link.includes("news.google.com")) {
       const safeLink = ensureSafeUrl(item.link);
       if (safeLink) {
@@ -879,29 +893,74 @@ async function enrichArticlesDeepContent(items, nowMs) {
       }
     }
 
-    if (item.statGroup === "路透社 Reuters" && item.link.includes("yahoo.com")) {
+    if (item.statGroup === "路透社 Reuters" && (item.link.includes("aol.com") || item.link.includes("yahoo.com"))) {
       const headHtml = (html.match(/<head[\s\S]*?<\/head>/i) || [""])[0];
       const ldJsonBlocks = (html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || []).join(" ");
-      const attrHtml = (html.match(/<div[^>]+class=["'][^"']*caas-attr[^"']*["'][^>]*>[\s\S]{0,1500}<\/div>/gi) || []).join(" ");
+      const attrHtml = (html.match(/<div[^>]+class=["'][^"']*(?:caas-attr|byline|provider)[^"']*["'][^>]*>[\s\S]{0,1800}<\/div>/gi) || []).join(" ");
       const metaAndLd = item.link + " " + headHtml + " " + ldJsonBlocks + " " + attrHtml;
       const hasJunkProvider = /(BuzzFeed|Bored\s*Panda|YourTango|Delish|Tasting\s*Table|Parade|Page\s*Six|Best\s*Life|HuffPost|Daily\s*Mail|Eat\s*This|Media\s*OutReach|PR\s*Newswire|Business\s*Wire|GlobeNewswire)/i.test(metaAndLd);
       if (hasJunkProvider) {
         item._rejectArticle = true;
         return;
       }
-      const isConsentOrBlocked = /consent\.yahoo\.com|guce\.yahoo\.com|Continue to Yahoo|Before you continue/i.test(html.slice(0, 6000));
+      const isConsentOrBlocked = /consent\.yahoo\.com|guce\.yahoo\.com|guce\.aol\.com|Continue to (?:Yahoo|AOL)|Before you continue|Just a moment\.\.\.|cf-browser-verification/i.test(html.slice(0, 8000));
       if (isConsentOrBlocked) {
-        if (!item._rssReutersHint) item._rejectArticle = true;
-        return;
-      }
-      const hasReutersCredit = /\bReuters\b/i.test(ldJsonBlocks + " " + attrHtml + " " + headHtml) ||
-                               /reuters\.com/i.test(ldJsonBlocks + " " + attrHtml) ||
-                               /alt=["'][^"']*Reuters[^"']*["']|title=["'][^"']*Reuters[^"']*["']/i.test(html) ||
-                               /\bBy\s+Reuters\b|\(Reuters\)/i.test(html);
-      if (!hasReutersCredit && !item._rssReutersHint) {
         item._rejectArticle = true;
         return;
       }
+      const nonReutersProvider = /"(?:provider|publisher|author)"\s*:\s*\{[^}]*(?:The Guardian|CNN|USA Today|Associated Press|Bloomberg|Fox News|NBC News|CBS News|ABC News|HuffPost|BuzzFeed|Daily Mail|Business Insider|Politico|Axios|Newsweek|People)/i.test(ldJsonBlocks);
+      const hasReutersInLd = /"(?:provider|publisher|author)"\s*:\s*\{[^}]*Reuters/i.test(ldJsonBlocks);
+      if (nonReutersProvider && !hasReutersInLd) {
+        item._rejectArticle = true;
+        return;
+      }
+      const hasReutersCredit = hasReutersInLd ||
+                               /\bReuters\b/i.test(ldJsonBlocks + " " + attrHtml + " " + headHtml) ||
+                               /reuters\.com/i.test(ldJsonBlocks + " " + attrHtml) ||
+                               /alt=["'][^"']*Reuters[^"']*["']|title=["'][^"']*Reuters[^"']*["']/i.test(attrHtml) ||
+                               /\b(?:By\s+Reuters|\(Reuters\))\b/i.test(html.slice(0, 28000));
+      if (!hasReutersCredit) {
+        item._rejectArticle = true;
+        return;
+      }
+      item._verifiedWire = true;
+    }
+
+    if (item.statGroup === "路透社 Reuters" && item.link.includes("channelnewsasia.com")) {
+      const isBlocked = /Just a moment\.\.\.|cf-browser-verification|Attention Required! \| Cloudflare|Access Denied/i.test(html.slice(0, 8000));
+      if (isBlocked) {
+        item._rejectArticle = true;
+        return;
+      }
+      const ldJsonBlocks = (html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || []).join(" ");
+      const plainCna = stripHtmlTags(html);
+      const isSourceReuters = /\bSource\s*:\s*Reuters\b/i.test(plainCna) ||
+                              /"source"\s*:\s*"Reuters"/i.test(html) ||
+                              /"author"\s*:\s*\[?\s*\{\s*"@type"\s*:\s*"Organization"\s*,\s*"name"\s*:\s*"Reuters"/i.test(ldJsonBlocks);
+      const isSourceCna = /\bSource\s*:\s*CNA\b/i.test(plainCna);
+      const isSourceAfp = /\bSource\s*:\s*AFP\b/i.test(plainCna);
+      if (!isSourceReuters || isSourceCna || isSourceAfp) {
+        item._rejectArticle = true;
+        return;
+      }
+      item._verifiedWire = true;
+    }
+
+    if (item.statGroup === "美聯社 AP News" && item.link.includes("aol.com")) {
+      const ldJsonBlocks = (html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi) || []).join(" ");
+      const isConsentOrBlocked = /consent\.yahoo\.com|guce\.yahoo\.com|guce\.aol\.com|Continue to (?:Yahoo|AOL)|Before you continue|Just a moment\.\.\.|cf-browser-verification/i.test(html.slice(0, 8000));
+      if (isConsentOrBlocked) {
+        item._rejectArticle = true;
+        return;
+      }
+      const hasApInLd = /"(?:provider|publisher|author|sourceOrganization|creator)"\s*:\s*(?:\[?\s*\{[^}]*Associated Press|"Associated Press"|"The Associated Press")/i.test(ldJsonBlocks);
+      const hasApDateline = /\(AP\)\s*[—–-]/.test(html.slice(0, 35000));
+      const nonApProvider = /"(?:provider|publisher|author)"\s*:\s*\{[^}]*(?:Reuters|AFP|Agence France-Presse|The Guardian|CNN|USA Today|Bloomberg|Fox News|NBC News|CBS News|HuffPost|BuzzFeed|Daily Mail|Business Insider|Politico|Axios|Newsweek|People|Entertainment Weekly)/i.test(ldJsonBlocks);
+      if ((!hasApInLd && !hasApDateline) || (nonApProvider && !hasApInLd)) {
+        item._rejectArticle = true;
+        return;
+      }
+      item._verifiedWire = true;
     }
 
     if (item.statGroup === "商業電台" && item.link.includes("yahoo.com")) {
@@ -1063,6 +1122,7 @@ function extractCleanPTags(htmlBlock, articleTitle, maxParas) {
     const subChunks = match[1].replace(/<br\s*\/?>/gi, "\n").split(/\n+/);
     for (const rawChunk of subChunks) {
       const pText = stripVideoFallbackNoise(stripHtmlTags(rawChunk)).trim();
+      if (/^By\s+[A-Z][a-zA-Z.'-]+(?:(?:,\s*|\s+and\s+|\s+)[A-Z][a-zA-Z.'-]+){0,8}$/.test(pText)) continue;
       if (pText.length < 18 || isBoilerplateParagraph(pText)) continue;
       if (articleTitle && pText === articleTitle.trim()) continue;
       if (!paragraphs.includes(pText)) paragraphs.push(pText);
@@ -1077,6 +1137,12 @@ function stripVideoFallbackNoise(text) {
   if (!text) return "";
   return text
     .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/^\d+\s+Share\s+(?:[^\n]{0,160}?\s+)?(?:Updated\s+)?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+[A-Za-z]+\s+\d{1,2},\s+\d{4}\s+at\s+\d{1,2}:\d{2}\s*(?:AM|PM)\s+(?:UTC|GMT|EST|EDT|PST|PDT)\s*/gim, "")
+    .replace(/^By\s+[A-Z][a-zA-Z.'-]+(?:(?:,\s*|\s+and\s+|\s+)[A-Z][a-zA-Z.'-]+){0,8}\s+(?=By\s+[A-Z])/gm, "")
+    .replace(/^Our Standards:\s*The Thomson Reuters[\s\S]*$/gim, "")
+    .replace(/^Copyright\s+\d{4}\s+The Associated Press[\s\S]*$/gim, "")
+    .replace(/^Associated Press text,\s*photo[\s\S]*$/gim, "")
+    .replace(/^___\s*Follow AP[\s\S]*$/gim, "")
     .replace(/<\/?(?:div|img|a|p|span|figure|figcaption|iframe|script|style|source|picture|video|audio|blockquote|table|tr|td|ul|ol|li|section|article|header|footer|aside)\b[^>]*>/gi, "")
     .replace(/請同意我們的隱私權規範[，,]?\s*才能啟用聽新聞的功能[。.]?\s*/g, "")
     .replace(/^[^\n]*撰文[：:][^\n]*出版[：:]\s*202\d-\d{2}-\d{2}[^\n]*\n*/gm, "")
@@ -1141,6 +1207,16 @@ function isPromoOrBilingualNoise(title, link, body) {
 
   // 過濾自由時報「中英對照讀新聞》」等雙語英語學習專欄
   if (/(?:中英對照讀新聞|中英對照\s*[》〉】:]|雙語讀新聞|新聞英語\s*[》〉】:])/.test(t)) {
+    return true;
+  }
+
+  // 精準過濾三立「頭條新聞》今日各大報頭版一覽」等多報頭版大雜燴合集（避免誤殺正常單篇新聞）
+  if (/(?:各大報頭版(?:一覽|總覽|焦點|要聞))|^頭條新聞\s*[》〉】]/.test(t)) {
+    return true;
+  }
+
+  // 過濾美聯社純相片圖集
+  if (/\b(?:top\s+photos\s+of\s+the\s+(?:day|week)|photos\s+of\s+the\s+(?:day|week)|in\s+photos|photo\s+gallery|AP\s+photojournalists)\b/i.test(t)) {
     return true;
   }
 
@@ -1453,7 +1529,7 @@ function buildTranslateStatsPayload() {
 }
 
 // 翻譯引擎 1：Gemini（主力改用 gemini-3.5-flash-lite，僅在 404/400 時自動切換 gemini-flash-latest）
-async function translateWithGemini(text) {
+async function translateWithGemini(text, customInstruction = "") {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey || !text || geminiDisabled) return "";
 
@@ -1478,7 +1554,7 @@ async function translateWithGemini(text) {
     contents: [{
       role: "user",
       parts: [{
-        text: "請將以下英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，只輸出純繁體中文譯文，不要加入任何前綴、註解或標題：\n\n" + text
+        text: (customInstruction || "請將以下英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，只輸出純繁體中文譯文，不要加入任何前綴、註解或標題：") + "\n\n" + text
       }]
     }]
   });
@@ -1555,7 +1631,7 @@ async function translateWithGemini(text) {
 }
 
 // 翻譯引擎 2：Groq（獨立雲端第二主力：openai/gpt-oss-120b 主、qwen/qwen3.8-27b 副）
-async function translateWithGroq(text) {
+async function translateWithGroq(text, customSystemPrompt = "") {
   const apiKey = (process.env.GROQ_API_KEY || "").trim();
   if (!apiKey || !text || groqDisabled) return "";
 
@@ -1577,7 +1653,7 @@ async function translateWithGroq(text) {
       messages: [
         {
           role: "system",
-          content: "你是專業香港新聞翻譯員。請將英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，只輸出純繁體中文譯文，切勿加入任何前綴、註解、標題或思考過程。"
+          content: customSystemPrompt || "你是專業香港新聞翻譯員。請將英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，只輸出純繁體中文譯文，切勿加入任何前綴、註解、標題或思考過程。"
         },
         {
           role: "user",
@@ -1879,6 +1955,22 @@ async function translateForeignArticles(items, previousPayload) {
 
   translateHealth.totalForeign = interleavedForeign.length;
 
+  const COMBINED_INSTRUCTION =
+    "你是專業香港新聞翻譯員。請將以下英文新聞的標題與內文準確翻譯為香港新聞常用的繁體中文書面語，保留內文原本段落換行。請嚴格保留 [[[TITLE]]] 與 [[[BODY]]] 兩個標記並只輸出譯文，切勿加入任何額外說明、註解或思考過程：";
+
+  const parseCombinedTranslation = (rawOut) => {
+    if (!rawOut) return null;
+    const m = rawOut.match(/\[\[\[TITLE\]\]\]([\s\S]*?)\[\[\[BODY\]\]\]([\s\S]*)/i);
+    if (m) {
+      const t = cleanHeadline(convertCommonSimplifiedChars(m[1].replace(/\n+/g, " ").trim()));
+      const b = cleanTruncatedTail(stripVideoFallbackNoise(convertCommonSimplifiedChars(m[2].trim())));
+      const tCn = (t.match(/[\u4e00-\u9fa5]/g) || []).length;
+      const bCn = (b.match(/[\u4e00-\u9fa5]/g) || []).length;
+      if (tCn >= 3 && bCn >= 8) return { title: t, body: b };
+    }
+    return null;
+  };
+
   for (const item of interleavedForeign) {
     item.origTitle = item.origTitle || item.title;
 
@@ -1892,18 +1984,55 @@ async function translateForeignArticles(items, previousPayload) {
     }
 
     try {
-      if (item.title && /[a-zA-Z]{4,}/.test(item.title)) {
-        const tTitle = await translateTextWithFallback(item.title);
-        if (/[\u4e00-\u9fa5]/.test(tTitle)) {
-          item.title = cleanHeadline(convertCommonSimplifiedChars(tTitle));
+      const needTitleTr = !!(item.title && /[a-zA-Z]{4,}/.test(item.title));
+      const needBodyTr = !!(item.body && /[a-zA-Z]{4,}/.test(item.body));
+      let pairedDone = false;
+
+      // 單次合併請求（標題＋內文一次過翻譯，API 呼叫量減半以防 429 限流）
+      if (needTitleTr && needBodyTr) {
+        const combinedInput = `[[[TITLE]]]\n${item.title}\n[[[BODY]]]\n${item.body}`;
+        let rawPair = "";
+        let pairEngine = "";
+
+        const gemPair = await translateWithGemini(combinedInput, COMBINED_INSTRUCTION);
+        if (gemPair) {
+          rawPair = gemPair;
+          pairEngine = "gemini";
+        } else {
+          const groqPair = await translateWithGroq(combinedInput, COMBINED_INSTRUCTION);
+          if (groqPair) {
+            rawPair = groqPair;
+            pairEngine = "groq";
+          }
+        }
+
+        const parsedPair = parseCombinedTranslation(rawPair);
+        if (parsedPair) {
+          if (pairEngine) engineStats[pairEngine]++;
+          item.title = parsedPair.title;
+          item.body = parsedPair.body;
+          pairedDone = true;
+          await sleep(400);
         }
       }
-      if (item.body && /[a-zA-Z]{4,}/.test(item.body)) {
-        const tBody = await translateTextWithFallback(item.body);
-        if (/[\u4e00-\u9fa5]/.test(tBody)) {
-          item.body = cleanTruncatedTail(stripVideoFallbackNoise(convertCommonSimplifiedChars(tBody)));
+
+      // 若雙 AI 未能返回合併格式或進入免 Key 備援線，安全回退至原有分段翻譯流程
+      if (!pairedDone) {
+        if (needTitleTr) {
+          const tTitle = await translateTextWithFallback(item.title);
+          if (/[\u4e00-\u9fa5]/.test(tTitle)) {
+            item.title = cleanHeadline(convertCommonSimplifiedChars(tTitle));
+          }
         }
+        if (needBodyTr) {
+          const tBody = await translateTextWithFallback(item.body);
+          if (/[\u4e00-\u9fa5]/.test(tBody)) {
+            item.body = cleanTruncatedTail(stripVideoFallbackNoise(convertCommonSimplifiedChars(tBody)));
+          }
+        }
+        await sleep(300);
       }
+
       const titleCnCount = ((item.title || "").match(/[\u4e00-\u9fa5]/g) || []).length;
       const bodyCnCount = ((item.body || "").match(/[\u4e00-\u9fa5]/g) || []).length;
       if (titleCnCount >= 3 && bodyCnCount >= 8) {
@@ -1941,6 +2070,8 @@ function enforceSourceQuota(items) {
       else srcLimit = 3;
     } else if (item.sourceName.includes("中央社")) {
       srcLimit = 2;
+    } else if (item.sourceName.includes("美聯社") || item.statGroup === "美聯社 AP News") {
+      srcLimit = 6;
     }
 
     const currentSrcCount = sourceCounter[srcKey] || 0;
@@ -2063,7 +2194,7 @@ function cleanHeadline(title) {
   return title
     .replace(/\s*\(\d{1,2}:\d{2}\)\s*-\s*\d{8}\s*-\s*[^\s]+.*$/i, "")
     .replace(/\s*[|｜\-—_]\s*(國際|政治|兩岸|社會|娛樂|體育|生活|財經|突發|即時|焦點|熱門|大陸|港聞)\s*[|｜\-—_]\s*(三立新聞網|三立新聞|SETN|自由時報|自由娛樂|自由體育|壹蘋新聞網|香港01|有線新聞|Now\s*新聞|集誌社|獨立媒體|Yahoo奇摩新聞|Yahoo新聞|Yahoo).*$/i, "")
-    .replace(/\s*[-|｜_]\s*(信報財經新聞|信報網站|信報|hkej|有線新聞|有線財經|有線寬頻|i-CABLE|Now\s*新聞|Now\s*體育|Now\s*財經|香港01|01娛樂|01體育|01港聞|01財經|am730|商業電台|商台新聞|881903|集誌社|The\s*Collective\s*HK|獨立媒體|獨媒|三立新聞網|三立新聞|SETN\.com|SETN|壹蘋新聞網|壹蘋|壹電視|NextTV|自由時報|自由時報電子報|自由娛樂|自由體育|中央社|CNA|BBC\s*News|BBC|Reuters|路透社|Yahoo奇摩新聞|Yahoo新聞|Yahoo).*$/i, "")
+    .replace(/\s*[-|｜_]\s*(信報財經新聞|信報網站|信報|hkej|有線新聞|有線財經|有線寬頻|i-CABLE|Now\s*新聞|Now\s*體育|Now\s*財經|香港01|01娛樂|01體育|01港聞|01財經|am730|商業電台|商台新聞|881903|集誌社|The\s*Collective\s*HK|獨立媒體|獨媒|三立新聞網|三立新聞|SETN\.com|SETN|壹蘋新聞網|壹蘋|壹電視|NextTV|自由時報|自由時報電子報|自由娛樂|自由體育|中央社|CNA|Channel\s*News\s*Asia|BBC\s*News|BBC|Reuters|路透社|Associated\s*Press|AP\s*News|美聯社|AOL\.com|AOL|Yahoo奇摩新聞|Yahoo新聞|Yahoo).*$/i, "")
     .trim();
 }
 
@@ -2153,7 +2284,7 @@ async function main() {
   rawCandidates.sort((a, b) => (b.priority !== a.priority) ? b.priority - a.priority : b.timestamp - a.timestamp);
 
   let candidateItems = deduplicateAcrossMedia(rawCandidates);
-  candidateItems = selectBalancedPool(candidateItems, 210);
+  candidateItems = selectBalancedPool(candidateItems, 225);
 
   await resolveGoogleNewsUrls(candidateItems);
   await enrichArticlesDeepContent(candidateItems, nowMs);
@@ -2165,6 +2296,8 @@ async function main() {
     if (item.link && item.link.includes("881903.com") && /(\/program\/|\/my903\/|\/column\/|\/live\/|\/song\/|\/video\/|\/multimedia\/|\/entertainment\/|\/podcast\/|\/highlight\/|\/gallery\/)/i.test(item.link)) return false;
     if (isAm730NonNews(item.title, item.link, item.body)) return false;
     if (item.statGroup === "商業電台" && item.link && item.link.includes("yahoo.com") && !item._verifiedCrhk && !item._rssCrhkHint) return false;
+    if (item.statGroup === "路透社 Reuters" && item.link && (item.link.includes("channelnewsasia.com") || item.link.includes("aol.com") || item.link.includes("yahoo.com")) && !item._verifiedWire) return false;
+    if (item.statGroup === "美聯社 AP News" && item.link && item.link.includes("aol.com") && !item._verifiedWire) return false;
     item.title = cleanHeadline(item.title);
     item.body = cleanTruncatedTail(stripVideoFallbackNoise(item.body));
     const bodyText = (item.body || "").trim();
@@ -2367,12 +2500,11 @@ async function main() {
 
   const sortedAll = sortItemsByTimeDesc(candidateItems);
   const finalCatLimits = { "港聞": 85, "國際": 55, "兩岸": 45, "娛樂": 35, "體育": 35, "財經": 30 };
-  const finalCatCount = {};
-  const subjectCount = {};
-  let baseballCount = 0;
-  let propertyCount = 0;
-  let cryptoCount = 0;
-  const finalItems = [];
+  // 全站統一「雙上限 ＋ 淡市自動補位」（只作用於最終截龍，完全不影響前段新稿發佈速度）
+  const FINAL_MEDIA_TOTAL_CAP = 55;
+  const FINAL_MEDIA_CAT_CAPS = { "港聞": 28, "國際": 18, "兩岸": 18, "娛樂": 18, "體育": 18, "財經": 12 };
+
+  const eligibleEntries = [];
   for (const it of sortedAll) {
     if (it.needTranslate && it.isTranslated) {
       it.title = convertCommonSimplifiedChars(it.title || "");
@@ -2396,25 +2528,70 @@ async function main() {
     if ((it.statGroup === "信報財經新聞" || it.sourceName === "信報財經新聞") && c !== "財經") continue;
 
     const titleBody = (it.title || "") + " " + (it.body || "");
-
-    // 體育區棒球／MLB 最多保留 2 則
     const isBaseball = c === "體育" && BASEBALL_RE.test(titleBody);
-    if (isBaseball && baseballCount >= 2) continue;
-
-    // 財經區樓市最多保留 3 則、加密貨幣最多保留 2 則
     const isProperty = c === "財經" && PROPERTY_RE.test(titleBody);
-    if (isProperty && propertyCount >= 3) continue;
     const isCrypto = c === "財經" && CRYPTO_RE.test(titleBody);
-    if (isCrypto && cryptoCount >= 2) continue;
-
-    // 防止單一藝人／人物連續洗版（娛樂同人物最多 1 篇；其他分類同媒體同開頭最多 2 篇）
     const prefix = getSubjectPrefix(it.title);
     const subKey = prefix ? (c === "娛樂" ? `ENT:${prefix}` : `${it.sourceName || ""}:${prefix}`) : "";
     const subLimit = c === "娛樂" ? 1 : 2;
+    const mediaKey = it.statGroup || it.sourceName;
+
+    eligibleEntries.push({ it, c, isBaseball, isProperty, isCrypto, subKey, subLimit, mediaKey });
+  }
+
+  const finalCatCount = {};
+  const mediaTotalCount = {};
+  const mediaCatCount = {};
+  const subjectCount = {};
+  let baseballCount = 0;
+  let propertyCount = 0;
+  let cryptoCount = 0;
+  const deferredForQuietHours = [];
+  let finalItems = [];
+
+  // 第一輪：套用全站統一雙上限（防單一媒體洗版及出現 2.0）
+  for (const entry of eligibleEntries) {
+    const { it, c, isBaseball, isProperty, isCrypto, subKey, subLimit, mediaKey } = entry;
+    if (isBaseball && baseballCount >= 2) continue;
+    if (isProperty && propertyCount >= 3) continue;
+    if (isCrypto && cryptoCount >= 2) continue;
     if (subKey && (subjectCount[subKey] || 0) >= subLimit) continue;
 
-    const limit = finalCatLimits[c] || 40;
-    if ((finalCatCount[c] || 0) < limit) {
+    const catLimit = finalCatLimits[c] || 40;
+    if ((finalCatCount[c] || 0) >= catLimit) continue;
+
+    const mediaCatKey = `${mediaKey}__${c}`;
+    const mediaCatLimit = FINAL_MEDIA_CAT_CAPS[c] || 18;
+    if ((mediaTotalCount[mediaKey] || 0) >= FINAL_MEDIA_TOTAL_CAP || (mediaCatCount[mediaCatKey] || 0) >= mediaCatLimit) {
+      deferredForQuietHours.push(entry);
+      continue;
+    }
+
+    it.category = c;
+    it.sourceName = normalizeDisplaySourceName(it.sourceName, c);
+    finalCatCount[c] = (finalCatCount[c] || 0) + 1;
+    mediaTotalCount[mediaKey] = (mediaTotalCount[mediaKey] || 0) + 1;
+    mediaCatCount[mediaCatKey] = (mediaCatCount[mediaCatKey] || 0) + 1;
+    if (isBaseball) baseballCount++;
+    if (isProperty) propertyCount++;
+    if (isCrypto) cryptoCount++;
+    if (subKey) subjectCount[subKey] = (subjectCount[subKey] || 0) + 1;
+    finalItems.push(it);
+    if (finalItems.length >= MAX_TOTAL_NEWS) break;
+  }
+
+  // 第二輪（淡市自動補位）：若深夜或假日尚有分類未滿 280 則，自動放寬媒體上限補齊
+  if (finalItems.length < MAX_TOTAL_NEWS && deferredForQuietHours.length > 0) {
+    for (const entry of deferredForQuietHours) {
+      const { it, c, isBaseball, isProperty, isCrypto, subKey, subLimit } = entry;
+      if (isBaseball && baseballCount >= 2) continue;
+      if (isProperty && propertyCount >= 3) continue;
+      if (isCrypto && cryptoCount >= 2) continue;
+      if (subKey && (subjectCount[subKey] || 0) >= subLimit) continue;
+
+      const catLimit = finalCatLimits[c] || 40;
+      if ((finalCatCount[c] || 0) >= catLimit) continue;
+
       it.category = c;
       it.sourceName = normalizeDisplaySourceName(it.sourceName, c);
       finalCatCount[c] = (finalCatCount[c] || 0) + 1;
@@ -2425,6 +2602,7 @@ async function main() {
       finalItems.push(it);
       if (finalItems.length >= MAX_TOTAL_NEWS) break;
     }
+    finalItems = sortItemsByTimeDesc(finalItems);
   }
   finalItems.forEach(it => {
     const k = it.statGroup || it.sourceName;
