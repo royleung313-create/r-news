@@ -1,6 +1,6 @@
 import fs from "node:fs";
 
-const APP_VERSION = "ver 3.9";
+const APP_VERSION = "ver 3.10";
 const MAX_TOTAL_NEWS = 280;
 const MAX_NEWS_AGE_MS = 60 * 60 * 60 * 1000;
 const BREAKING_WINDOW_MS = 8 * 60 * 60 * 1000;
@@ -176,6 +176,41 @@ function isSportsContent(title, body) {
   if (/(首圈|次圈|八強|四強|準決賽|決賽)/.test(t) && /(出局|晉級|奪冠|衛冕|擊敗|不敵|負|勝)/.test(t)) {
     return true;
   }
+  return false;
+}
+
+function isForeignSportsContent(title, link, body) {
+  const t = (title || "").trim();
+  const l = (link || "").trim();
+  const lead = (body || "").slice(0, 240).trim();
+
+  if (l && /(?:^|\/\/)sports?\.|\/(?:sport|sports|football|soccer|tennis|golf|cricket|nba|nfl|mlb|nhl|ncaa|formula-?1|motorsport|athletics|boxing|mma|ufc|baseball|basketball)(?:\/|$|\?)/i.test(l)) {
+    return true;
+  }
+
+  const foreignSportsTitleRe = /\b(?:NBA|NFL|MLB|NHL|NCAA|MLS|FIFA|UEFA|EPL|Premier\s+League|Champions\s+League|Europa\s+League|La\s+Liga|Serie\s+A|Bundesliga|Ligue\s+1|FA\s+Cup|World\s+Cup|Euro\s+20\d\d|Copa\s+America|Nations\s+League|ATP|WTA|PGA|LPGA|UFC|WWE|Formula\s+1|Formula\s+One|F1|MotoGP|NASCAR|WNBA|NWSL|Ryder\s+Cup|Wimbledon|Roland\s+Garros|French\s+Open|US\s+Open|Australian\s+Open|Grand\s+Slam|Super\s+Bowl|World\s+Series|Stanley\s+Cup|March\s+Madness|Tour\s+de\s+France|Six\s+Nations|IPL|USMNT|USWNT|soccer|footballer|quarterback|touchdown|triple-double|double-double|box\s+score|playoffs|home\s+run|pitcher|goalkeeper|striker|midfielder|winger|hat-trick|hat\s+trick|penalty\s+shootout|free\s+kick|red\s+card|relegation|transfer\s+window|head\s+coach|soccer\s+coach|football\s+coach|basketball\s+coach|national\s+team\s+coach|men'?s\s+soccer|women'?s\s+soccer|college\s+sports|college\s+basketball|college\s+football|cricket|rugby|tennis\s+star|golfer|boxer|heavyweight|olympic\s+medal|gold\s+medalist|paralympic)\b/i;
+  if (foreignSportsTitleRe.test(t)) return true;
+
+  if (lead && /\b(?:Premier\s+League|Champions\s+League|FIFA\s+World\s+Cup|U\.S\.\s+Soccer\s+Federation|NBA|NFL|MLB|NHL|NCAA|Grand\s+Slam|Formula\s+One)\b/i.test(lead) &&
+      /\b(?:coach|manager|striker|goalkeeper|quarterback|playoffs|tournament|championship|semifinal|quarterfinal|match|season|cup)\b/i.test(t + " " + lead)) {
+    return true;
+  }
+
+  return false;
+}
+
+function isRoutineTrafficBulletin(title, body) {
+  const t = (title || "").trim();
+  const b = (body || "").trim();
+  if (!t && !b) return false;
+  // 保留嚴重車禍、突發事故及港鐵故障等真正新聞，切勿誤殺
+  if (/(?:車禍|撞車|相撞|翻側|翻車|奪命|身亡|不治|昏迷|傷者|送院|起火|火警|爆水管|路陷|港鐵故障|全線停駛|列車服務受阻|山泥傾瀉|水浸)/.test(t)) {
+    return false;
+  }
+  if (/^車多\s*[：:]/.test(t)) return true;
+  if (/繁忙路段(?:\s*[\(（]\d{1,2}:\d{2}跟進[\)）])?/.test(t)) return true;
+  if (/^交通消息\s*[：:].*(?:車多|擠塞|擠迫|恢復正常|行車緩慢)/.test(t)) return true;
+  if (/以下路段的交通現已恢復正常/.test(t + " " + b)) return true;
   return false;
 }
 
@@ -692,8 +727,9 @@ function parseRssXml(xmlText, srcConfig, nowMs) {
 
     link = ensureSafeUrl(unwrapRedirectUrl(link));
     title = cleanHeadline(title);
-    if (!title || isVideoProgramTitle(title) || isClickbaitListicle(title, description) || isPromoOrBilingualNoise(title, link, description)) continue;
+    if (!title || isVideoProgramTitle(title) || isRoutineTrafficBulletin(title, description) || isClickbaitListicle(title, description) || isPromoOrBilingualNoise(title, link, description)) continue;
     if (!srcConfig.needTranslate && !hasEnoughChinese(title, "")) continue;
+    if (srcConfig.needTranslate && isForeignSportsContent(title, link, description)) continue;
     if (link.includes("881903.com") && /(\/program\/|\/my903\/|\/column\/|\/live\/|\/song\/|\/video\/|\/multimedia\/|\/entertainment\/|\/podcast\/|\/highlight\/|\/gallery\/)/i.test(link)) continue;
     if (isAm730NonNews(title, link, description)) continue;
     if (isTheCollectiveNonNews(link)) continue;
@@ -702,7 +738,6 @@ function parseRssXml(xmlText, srcConfig, nowMs) {
     if ((srcConfig.statGroup === "路透社 Reuters" || srcConfig.statGroup === "美聯社 AP News") && /(BuzzFeed|Bored\s*Panda|YourTango|Delish|Tasting\s*Table|Parade|Page\s*Six|Best\s*Life|HuffPost|Daily\s*Mail|Eat\s*This)/i.test(rawItem)) continue;
     if (srcConfig.statGroup === "路透社 Reuters" && link.includes("channelnewsasia.com") && /(\/lifestyle\/|\/commentary\/|\/cna-insider\/|\/singapore\/|\/sport\/|\/today\/)/i.test(link)) continue;
     if (srcConfig.statGroup === "美聯社 AP News" && /\b(?:top\s+photos\s+of\s+the\s+(?:day|week)|photos\s+of\s+the\s+(?:day|week)|in\s+photos|photo\s+gallery|AP\s+photojournalists)\b/i.test(title)) continue;
-    if ((srcConfig.statGroup === "路透社 Reuters" || srcConfig.statGroup === "美聯社 AP News") && /\b(?:triple-double|college\s+sports|NBA|NFL|MLB|NHL|NCAA|touchdown|quarterback|playoffs|home\s+run|World\s+Series|Super\s+Bowl|box\s+score)\b/i.test(title)) continue;
     const rssReutersHint = srcConfig.statGroup === "路透社 Reuters" && /\bReuters\b/i.test(rawItem);
     if (srcConfig.statGroup === "商業電台" && link.includes("yahoo.com") && /(unwire|New\s*MobileLife|ezone|PCM|TechRitual|流動日報|Media\s*OutReach|PR\s*Newswire|Business\s*Wire|GlobeNewswire|星島|香港01|東網|東方日報|明報|信報|經濟日報|am730|Now\s*新聞|有線新聞)/i.test(rawItem)) continue;
     const rssCrhkHint = srcConfig.statGroup === "商業電台" && /(商業電台|商台新聞|Commercial\s*Radio|881903)/i.test(rawItem);
@@ -996,7 +1031,7 @@ async function enrichArticlesDeepContent(items, nowMs) {
     }
 
     const maxParas = item.needTranslate ? 12 : 7;
-    let extracted = extractArticleParagraphsFromHtml(html, item.title, maxParas);
+    let extracted = extractArticleParagraphsFromHtml(html, item.title, maxParas, item.link);
     if (!extracted || isSystemErrorNoise(extracted)) return;
     extracted = cleanTruncatedTail(stripVideoFallbackNoise(extracted));
 
@@ -1012,7 +1047,7 @@ async function enrichArticlesDeepContent(items, nowMs) {
   });
 }
 
-function extractArticleParagraphsFromHtml(html, articleTitle, maxParas) {
+function extractArticleParagraphsFromHtml(html, articleTitle, maxParas, articleUrl = "") {
   if (!html) return "";
   const paraLimit = maxParas || 7;
 
@@ -1042,8 +1077,11 @@ function extractArticleParagraphsFromHtml(html, articleTitle, maxParas) {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<blockquote[\s\S]*?<\/blockquote>/gi, "")
     .replace(/<twitter-widget[\s\S]*?<\/twitter-widget>/gi, "")
+    .replace(/<form[\s\S]*?<\/form>/gi, "")
+    .replace(/<button[\s\S]*?<\/button>/gi, "")
+    .replace(/<section[^>]+class=["'][^"']*(?:in-article-games|newsletter|whatsapp|subscription|related|promo)[^"']*["'][^>]*>[\s\S]*?<\/section>/gi, "")
     .replace(/<div[^>]+data-desc=["']熱門推播["'][^>]*>[\s\S]*?<\/div>/gi, "")
-    .replace(/<div[^>]+class=["'][^"']*related[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, "")
+    .replace(/<div[^>]+class=["'][^"']*(?:related|in-article-games|newsletter|whatsapp|subscription|caas-attr|caas-share|share-bar)[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, "")
     .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
     .replace(/<iframe[^>]*\/?>/gi, "")
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, "")
@@ -1056,6 +1094,36 @@ function extractArticleParagraphsFromHtml(html, articleTitle, maxParas) {
     .replace(/<nav[\s\S]*?<\/nav>/gi, "")
     .replace(/<footer[\s\S]*?<\/footer>/gi, "")
     .replace(/<aside[\s\S]*?<\/aside>/gi, "");
+
+  // 新加坡 CNA 轉載路透社正文鎖定：優先僅從 text-long 正文區塊抽段，避開頁尾遊戲、電子報與 WhatsApp 推廣元件
+  if (articleUrl && articleUrl.includes("channelnewsasia.com")) {
+    const cnaBlocks = cleanedHtml.match(/<div[^>]+class=["'][^"']*\btext-long\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi) || [];
+    if (cnaBlocks.length > 0) {
+      const cnaParas = [];
+      for (const blk of cnaBlocks) {
+        if (/in-article-games|whatsapp|newsletter|subscription/i.test(blk)) continue;
+        const pts = extractCleanPTags(blk, articleTitle, paraLimit - cnaParas.length);
+        for (const pt of pts) {
+          if (!cnaParas.includes(pt)) cnaParas.push(pt);
+          if (cnaParas.length >= paraLimit) break;
+        }
+        if (cnaParas.length >= paraLimit) break;
+      }
+      if (cnaParas.length >= 2) return cnaParas.join("\n\n");
+    }
+  }
+
+  // AOL / Yahoo 正文容器鎖定：直接切入 caas-body 並截斷於頁尾推薦前，隔絕頁頂社交分享時間列
+  if (articleUrl && (articleUrl.includes("aol.com") || articleUrl.includes("yahoo.com"))) {
+    const caasIdx = cleanedHtml.search(/<div[^>]+class=["'][^"']*\bcaas-body\b[^"']*["'][^>]*>/i);
+    if (caasIdx !== -1) {
+      let caasSlice = cleanedHtml.slice(caasIdx);
+      const endIdx = caasSlice.search(/<(?:div|section)[^>]+class=["'][^"']*(?:caas-readmore|caas-footer|caas-content-footer|caas-da)[^"']*["']/i);
+      if (endIdx !== -1) caasSlice = caasSlice.slice(0, endIdx);
+      const caasParas = extractCleanPTags(caasSlice, articleTitle, paraLimit);
+      if (caasParas.length >= 2) return caasParas.join("\n\n");
+    }
+  }
 
   const ltnMatch = cleanedHtml.match(/<div[^>]+data-desc=["']內容頁["'][^>]*>([\s\S]*?)<\/div>/i);
   if (ltnMatch && ltnMatch[1]) {
@@ -1119,9 +1187,12 @@ function extractCleanPTags(htmlBlock, articleTitle, maxParas) {
   const pRegex = /<p[^>]*>([\s\S]*?)<\/p>/gi;
   let match;
   while ((match = pRegex.exec(htmlBlock)) !== null) {
-    const subChunks = match[1].replace(/<br\s*\/?>/gi, "\n").split(/\n+/);
+    // 先保留 <br> 斷行標記再一次過剝離 HTML 標籤，避免跨行屬性（如 class="in-article-games..." / href="javascript:;"）被斬斷漏出
+    const normalizedInner = match[1].replace(/<br\s*\/?>/gi, " __RNEWS_BR__ ");
+    const strippedInner = stripHtmlTags(normalizedInner);
+    const subChunks = strippedInner.split(/\s*__RNEWS_BR__\s*/);
     for (const rawChunk of subChunks) {
-      const pText = stripVideoFallbackNoise(stripHtmlTags(rawChunk)).trim();
+      const pText = stripVideoFallbackNoise(rawChunk).trim();
       if (/^By\s+[A-Z][a-zA-Z.'-]+(?:(?:,\s*|\s+and\s+|\s+)[A-Z][a-zA-Z.'-]+){0,8}$/.test(pText)) continue;
       if (pText.length < 18 || isBoilerplateParagraph(pText)) continue;
       if (articleTitle && pText === articleTitle.trim()) continue;
@@ -1137,12 +1208,37 @@ function stripVideoFallbackNoise(text) {
   if (!text) return "";
   return text
     .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/^\d+\s+Share\s+(?:[^\n]{0,160}?\s+)?(?:Updated\s+)?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+[A-Za-z]+\s+\d{1,2},\s+\d{4}\s+at\s+\d{1,2}:\d{2}\s*(?:AM|PM)\s+(?:UTC|GMT|EST|EDT|PST|PDT)\s*/gim, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&hellip;/gi, "…")
+    .replace(/&lsquo;/gi, "‘")
+    .replace(/&rsquo;/gi, "’")
+    .replace(/&ldquo;/gi, "“")
+    .replace(/&rdquo;/gi, "”")
+    .replace(/&bull;/gi, "•")
+    .replace(/&middot;/gi, "·")
+    .replace(/&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/^\d+\s*(?:Shares?|分享)\s+[^\n]{0,220}?(?:\[(?:UTC|GMT|EST|EDT|PST|PDT|CST|CDT|MST|MDT|香港時間)\]|\b(?:UTC|GMT|EST|EDT|PST|PDT)\b)\s*/gim, "")
+    .replace(/^\d+\s+Share\s+(?:[^\n]{0,160}?\s+)?(?:Updated\s+)?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+[A-Za-z]+\s+\d{1,2},\s+\d{4}\s+at\s+\d{1,2}:\d{2}\s*(?:AM|PM)\s+\[?(?:UTC|GMT|EST|EDT|PST|PDT)\]?\s*/gim, "")
     .replace(/^By\s+[A-Z][a-zA-Z.'-]+(?:(?:,\s*|\s+and\s+|\s+)[A-Z][a-zA-Z.'-]+){0,8}\s+(?=By\s+[A-Z])/gm, "")
     .replace(/^Our Standards:\s*The Thomson Reuters[\s\S]*$/gim, "")
     .replace(/^Copyright\s+\d{4}\s+The Associated Press[\s\S]*$/gim, "")
     .replace(/^Associated Press text,\s*photo[\s\S]*$/gim, "")
     .replace(/^___\s*Follow AP[\s\S]*$/gim, "")
+    .replace(/^___+[\s\S]{0,200}(?:Follow AP|AP\s+(?:soccer|sports|world|news)|https?:\/\/(?:x\.com|twitter\.com|apnews\.com))[\s\S]*$/gim, "")
+    .replace(/^___+\s*$/gm, "")
+    .replace(/^[^\n]{1,60}(?:個人網頁|個人主頁|社交網頁|X\s*帳號|Twitter\s*帳號)\s*[：:]\s*(?:https?:\/\/\S+)?\s*$/gim, "")
+    .replace(/^[A-Z][a-zA-Z.'-]+(?:\s+[A-Z][a-zA-Z.'-]+){1,3}\s+(?:is\s+at|can\s+be\s+reached\s+at)\s+https?:\/\/\S+\s*$/gim, "")
+    .replace(/^AP\s+(?:soccer|sports|world\s+news|news)\s*:\s*https?:\/\/\S+\s*$/gim, "")
+    .replace(/^https?:\/\/(?:www\.)?(?:x\.com|twitter\.com|t\.co|instagram\.com|threads\.net|apnews\.com\/hub)\/\S*\s*$/gim, "")
+    .replace(/^(?:class|href|id|style|target|rel|onclick|src|data-[a-z0-9-]+|aria-[a-z0-9-]+)\s*=\s*["'][^"']*["']\s*$/gim, "")
+    .replace(/^[^\n]*in-article-games[^\n]*$/gim, "")
+    .replace(/^(?:Crack the word, one row at a time|Create words using the given letters|Tiny puzzle, mighty brain teaser|Small grid, big challenge|Spot as many words as you can|Play\s+CNA\s+games?)\s*$/gim, "")
+    .replace(/^(?:Get our pick of top stories[^\n]*inbox[^\n]*|Stay updated with notifications for breaking news[^\n]*|Get WhatsApp alerts[^\n]*|Join our WhatsApp[^\n]*|Follow us on WhatsApp[^\n]*|Subscribe to our newsletter[^\n]*|Download the CNA app[^\n]*)$/gim, "")
+    .replace(/^(?:訂閱收件箱精選頭條[^\n]*|接收突發新聞及最佳故事[^\n]*|接收\s*WhatsApp\s*(?:警報|通知|快訊)[^\n]*|加入[^\n]*WhatsApp[^\n]*)$/gim, "")
+    .replace(/^Source\s*:\s*Reuters(?:\s*\/\s*[a-z]{2,4})?\s*$/gim, "")
     .replace(/<\/?(?:div|img|a|p|span|figure|figcaption|iframe|script|style|source|picture|video|audio|blockquote|table|tr|td|ul|ol|li|section|article|header|footer|aside)\b[^>]*>/gi, "")
     .replace(/請同意我們的隱私權規範[，,]?\s*才能啟用聽新聞的功能[。.]?\s*/g, "")
     .replace(/^[^\n]*撰文[：:][^\n]*出版[：:]\s*202\d-\d{2}-\d{2}[^\n]*\n*/gm, "")
@@ -1300,7 +1396,9 @@ function isSystemErrorNoise(text) {
 function isBoilerplateParagraph(text) {
   if (!text) return true;
   if (isSystemErrorNoise(text)) return true;
-  if (/\?{4,}/.test(text) || /https?:\/\/t\.co\//.test(text)) return true;
+  if (/\?{4,}/.test(text) || /https?:\/\/(?:www\.)?(?:t\.co|x\.com|twitter\.com|apnews\.com\/hub)\//.test(text)) return true;
+  if (/in-article-games/i.test(text) || /^(?:class|href|id|style|target|rel|onclick|data-[a-z0-9-]+|aria-[a-z0-9-]+)\s*=\s*["']/i.test(text.trim())) return true;
+  if (/^[^\n]{1,60}(?:個人網頁|個人主頁|X\s*帳號|Twitter\s*帳號)\s*[：:]/i.test(text.trim())) return true;
   if (/^(?:Related:|The Internet Also Found:|Your Daily Brain Teaser:|相關：|相關報導：|網路發現還有：|您的每日腦力訓練：)/i.test(text.trim())) return true;
   if (/^(?:中環解密|社評|紀曉風|獨眼香江|新聞點評|評彈|神州觀察|商場如戰場)\s*[|｜]\s*202\d年/.test(text.trim())) return true;
   if (/撰文[：:][^\n]{1,30}出版[：:]\s*202\d-\d{2}-\d{2}/.test(text)) return true;
@@ -1321,7 +1419,11 @@ function isBoilerplateParagraph(text) {
     "為達最佳瀏覽效果", "不用抽 不用搶", "現在用APP看新聞", "保證天天中獎",
     "點我下載APP", "按我看活動辦法", "此網頁已閒置超過5分鐘", "熱門推播",
     "Your browser does not support iframes", "在Google新聞追蹤",
-    "請同意我們的隱私權規範"
+    "請同意我們的隱私權規範",
+    "Crack the word, one row at a time", "Create words using the given letters",
+    "Tiny puzzle, mighty brain teaser", "Small grid, big challenge", "Spot as many words as you can",
+    "Get our pick of top stories", "notifications for breaking news", "Get WhatsApp alerts",
+    "訂閱收件箱精選頭條", "接收突發新聞及最佳故事", "接收 WhatsApp 警報", "接收WhatsApp警報"
   ];
   const lower = text.toLowerCase();
   return junk.some(keyword => lower.includes(keyword.toLowerCase()));
@@ -1528,7 +1630,10 @@ function buildTranslateStatsPayload() {
   };
 }
 
-// 翻譯引擎 1：Gemini（主力改用 gemini-3.5-flash-lite，僅在 404/400 時自動切換 gemini-flash-latest）
+const STRICT_TRANSLATE_RULE =
+  "所有普通英文單字與片語必須全數譯成自然流暢的香港繁體中文書面語，切勿在中文句子中夾雜未譯的普通英文詞彙（僅人名地名括註、機構縮寫或通用專稱如 AI、GDP、NATO、EU 可保留英文）。";
+
+// 翻譯引擎 1：Gemini（主力 gemini-3.5-flash-lite，遇 429／404／400／503 自動切換至獨立配額的 gemini-flash-latest）
 async function translateWithGemini(text, customInstruction = "") {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey || !text || geminiDisabled) return "";
@@ -1554,13 +1659,13 @@ async function translateWithGemini(text, customInstruction = "") {
     contents: [{
       role: "user",
       parts: [{
-        text: (customInstruction || "請將以下英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，只輸出純繁體中文譯文，不要加入任何前綴、註解或標題：") + "\n\n" + text
+        text: (customInstruction || `請將以下英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，${STRICT_TRANSLATE_RULE}只輸出純繁體中文譯文，不要加入任何前綴、註解或標題：`) + "\n\n" + text
       }]
     }]
   });
 
   const targetList = (workingGeminiEndpoint && !deadGeminiEndpoints.has(workingGeminiEndpoint.name))
-    ? [workingGeminiEndpoint]
+    ? [workingGeminiEndpoint, ...endpoints.filter(ep => ep.name !== workingGeminiEndpoint.name)]
     : endpoints;
 
   for (const ep of targetList) {
@@ -1581,7 +1686,7 @@ async function translateWithGemini(text, customInstruction = "") {
           const data = JSON.parse(res.text);
           const out = cleanTranslatedOutput(data?.candidates?.[0]?.content?.parts?.[0]?.text || "");
           if (/[\u4e00-\u9fa5]/.test(out)) {
-            if (!workingGeminiEndpoint) {
+            if (!workingGeminiEndpoint || workingGeminiEndpoint.name !== ep.name) {
               workingGeminiEndpoint = ep;
               console.log(`[Translate:Gemini] locked endpoint=${ep.name}`);
             }
@@ -1598,34 +1703,34 @@ async function translateWithGemini(text, customInstruction = "") {
       const msg = (res.text || "").replace(/\s+/g, " ").slice(0, 140);
       console.log(`[Translate:Gemini:${ep.name}] status=${res.status} ${msg}`);
 
-      if (res.status === 404 || res.status === 400) {
-        deadGeminiEndpoints.add(ep.name);
-        if (workingGeminiEndpoint && workingGeminiEndpoint.name === ep.name) workingGeminiEndpoint = null;
-        break; // 嘗試下一個 Gemini 端點
-      }
       if (res.status === 401 || res.status === 403) {
         geminiDisabled = true;
         console.log("[Translate:Gemini] auth/permission error, disabling Gemini for remaining run");
         return "";
       }
+      if (res.status === 404 || res.status === 400 || res.status === 429) {
+        // 按模型獨立記錄限流或失效，立即嘗試下一個 Gemini 模型（gemini-flash-latest）
+        deadGeminiEndpoints.add(ep.name);
+        if (workingGeminiEndpoint && workingGeminiEndpoint.name === ep.name) workingGeminiEndpoint = null;
+        break;
+      }
       if (res.status === 503 && attempt === 0) {
         await sleep(1000);
         continue;
       }
-      // 遇 503 重試仍敗或 429：立即交由 Groq 接手，避免耗時卡死
-      geminiFailCount++;
-      if (geminiFailCount >= 3 || res.status === 429) {
-        geminiDisabled = true;
-        console.log("[Translate:Gemini] disabled for remaining run, switching to Groq / fallbacks");
-      }
-      return "";
+      break;
     }
   }
 
-  geminiFailCount++;
-  if (geminiFailCount >= 3) {
+  if (deadGeminiEndpoints.size >= 2) {
     geminiDisabled = true;
-    console.log("[Translate:Gemini] disabled for remaining run, switching to Groq / fallbacks");
+    console.log("[Translate:Gemini] all models unavailable/rate-limited, switching to Groq / fallbacks");
+  } else {
+    geminiFailCount++;
+    if (geminiFailCount >= 3) {
+      geminiDisabled = true;
+      console.log("[Translate:Gemini] disabled for remaining run, switching to Groq / fallbacks");
+    }
   }
   return "";
 }
@@ -1653,7 +1758,7 @@ async function translateWithGroq(text, customSystemPrompt = "") {
       messages: [
         {
           role: "system",
-          content: customSystemPrompt || "你是專業香港新聞翻譯員。請將英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，只輸出純繁體中文譯文，切勿加入任何前綴、註解、標題或思考過程。"
+          content: customSystemPrompt || `你是專業香港新聞翻譯員。請將英文新聞準確翻譯為香港新聞常用的繁體中文書面語，保留原本段落換行，${STRICT_TRANSLATE_RULE}只輸出純繁體中文譯文，切勿加入任何前綴、註解、標題或思考過程。`
         },
         {
           role: "user",
@@ -1688,7 +1793,7 @@ async function translateWithGroq(text, customSystemPrompt = "") {
             }
             groqFailCount = 0;
             translateHealth.groq.ok++;
-            await sleep(250);
+            await sleep(1600);
             return out;
           }
         } catch (e) {}
@@ -1956,7 +2061,7 @@ async function translateForeignArticles(items, previousPayload) {
   translateHealth.totalForeign = interleavedForeign.length;
 
   const COMBINED_INSTRUCTION =
-    "你是專業香港新聞翻譯員。請將以下英文新聞的標題與內文準確翻譯為香港新聞常用的繁體中文書面語，保留內文原本段落換行。請嚴格保留 [[[TITLE]]] 與 [[[BODY]]] 兩個標記並只輸出譯文，切勿加入任何額外說明、註解或思考過程：";
+    `你是專業香港新聞翻譯員。請將以下英文新聞的標題與內文準確翻譯為香港新聞常用的繁體中文書面語，保留內文原本段落換行。${STRICT_TRANSLATE_RULE}請嚴格保留 [[[TITLE]]] 與 [[[BODY]]] 兩個標記並只輸出譯文，切勿加入任何額外說明、註解或思考過程：`;
 
   const parseCombinedTranslation = (rawOut) => {
     if (!rawOut) return null;
@@ -2214,13 +2319,35 @@ function decodeHtmlEntities(str) {
   if (!str) return "";
   return str
     .replace(/&nbsp;/gi, " ")
+    .replace(/&ensp;|&emsp;|&thinsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
     .replace(/&apos;/gi, "'")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
-    .replace(/&#8230;/g, "...")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&hellip;|&#8230;/gi, "…")
+    .replace(/&lsquo;/gi, "‘")
+    .replace(/&rsquo;/gi, "’")
+    .replace(/&ldquo;/gi, "“")
+    .replace(/&rdquo;/gi, "”")
+    .replace(/&bull;/gi, "•")
+    .replace(/&middot;/gi, "·")
+    .replace(/&laquo;/gi, "«")
+    .replace(/&raquo;/gi, "»")
+    .replace(/&copy;/gi, "©")
+    .replace(/&reg;/gi, "®")
+    .replace(/&trade;/gi, "™")
+    .replace(/&times;/gi, "×")
+    .replace(/&divide;/gi, "÷")
+    .replace(/&plusmn;/gi, "±")
+    .replace(/&deg;/gi, "°")
+    .replace(/&euro;/gi, "€")
+    .replace(/&pound;/gi, "£")
+    .replace(/&yen;/gi, "¥")
+    .replace(/&cent;/gi, "¢")
     .replace(/&#(\d+);/g, (m, code) => String.fromCharCode(parseInt(code, 10)))
     .replace(/&#x([0-9a-fA-F]+);/g, (m, code) => String.fromCharCode(parseInt(code, 16)));
 }
@@ -2304,7 +2431,8 @@ async function main() {
     const titleText = (item.title || "").trim();
 
     if (isAm730NonNews(titleText, item.link, bodyText) || isTheCollectiveNonNews(item.link) || isMalformedHeadline(titleText)) return false;
-    if (isVideoProgramTitle(titleText) || isClickbaitListicle(titleText, bodyText) || isPromoOrBilingualNoise(titleText, item.link, bodyText)) return false;
+    if (isVideoProgramTitle(titleText) || isRoutineTrafficBulletin(titleText, bodyText) || isClickbaitListicle(titleText, bodyText) || isPromoOrBilingualNoise(titleText, item.link, bodyText)) return false;
+    if (item.needTranslate && isForeignSportsContent(titleText, item.link, bodyText)) return false;
     if (!item.needTranslate && !hasEnoughChinese(titleText, bodyText)) return false;
 
     item.category = smartCorrectCategory(item._origCategory || item.category, titleText, bodyText, item.xmlCategory || "", item.sourceName);
@@ -2355,6 +2483,8 @@ async function main() {
           !isMalformedHeadline(it.title) &&
           !(isRetrospectiveTitle(it.title) && /^【突發快訊】/.test((it.body || "").trim())) &&
           !isVideoProgramTitle(it.title) &&
+          !isRoutineTrafficBulletin(it.title, it.body) &&
+          !(it.needTranslate && (isForeignSportsContent(it.origTitle || it.title, it.link, "") || isSportsContent(it.title, it.body))) &&
           !isPromoOrBilingualNoise(it.title, it.link, it.body) &&
           it.body && !isSystemErrorNoise(it.body) &&
           it.body.trim() !== it.title.trim() &&
@@ -2387,6 +2517,8 @@ async function main() {
           rawStatsMap[it.statGroup || it.sourceName] &&
           it.timestamp && (nowMs - it.timestamp) <= MAX_NEWS_AGE_MS &&
           !isVideoProgramTitle(it.title) &&
+          !isRoutineTrafficBulletin(it.title, it.body) &&
+          !(it.needTranslate && (isForeignSportsContent(it.origTitle || it.title, it.link, "") || isSportsContent(it.title, it.body))) &&
           it.body && !isSystemErrorNoise(it.body) &&
           it.body.trim() !== it.title.trim() &&
           (it.needTranslate || hasEnoughChinese(it.title, it.body)) &&
@@ -2417,7 +2549,8 @@ async function main() {
       if (oldItem.statGroup === "商業電台" && oldItem.link && oldItem.link.includes("yahoo.com") && !oldItem._verifiedCrhk && !oldItem._rssCrhkHint) continue;
       oldItem.body = cleanTruncatedTail(stripVideoFallbackNoise(oldItem.body || ""));
       if (isRetrospectiveTitle(oldItem.title) && /^【突發快訊】/.test(oldItem.body.trim())) continue;
-      if (isVideoProgramTitle(oldItem.title) || isClickbaitListicle(oldItem.title, oldItem.body) || isPromoOrBilingualNoise(oldItem.title, oldItem.link, oldItem.body)) continue;
+      if (isVideoProgramTitle(oldItem.title) || isRoutineTrafficBulletin(oldItem.title, oldItem.body) || isClickbaitListicle(oldItem.title, oldItem.body) || isPromoOrBilingualNoise(oldItem.title, oldItem.link, oldItem.body)) continue;
+      if (oldItem.needTranslate && (isForeignSportsContent(oldItem.origTitle || oldItem.title, oldItem.link, "") || isSportsContent(oldItem.title, oldItem.body))) continue;
       if (!oldItem.body || oldItem.body.trim().length < 18 || isSystemErrorNoise(oldItem.body)) continue;
       oldItem.category = smartCorrectCategory(oldItem._origCategory || oldItem.category, oldItem.title, oldItem.body, oldItem.xmlCategory || "", oldItem.sourceName);
       if (oldItem.body.trim() === (oldItem.title || "").trim()) continue;
@@ -2460,6 +2593,8 @@ async function main() {
   const BASEBALL_RE = /MLB|大聯盟|職棒|中職|日職|韓職|棒球|大谷翔平|道奇|洋基|紅襪|費城人|全壘打|投手|打擊率|WBC/i;
   const PROPERTY_RE = /樓市|樓價|新盤|二手樓|蝕讓|筍盤|價單|屋苑|呎價|實呎|實用面積|方呎|睇樓|地產代理|豪宅|銀主盤|撻訂|私樓|轉手|持貨|獲承接|議價後以|連租約|上車盤|第一城|太古城|美孚新邨|康怡花園|嘉湖山莊|日出康城|黃埔花園|海怡半島|中原地產|美聯物業|利嘉閣|香港置業/i;
   const CRYPTO_RE = /比特幣|Bitcoin|\bBTC\b|以太幣|以太坊|\bETH\b|加密貨幣|虛擬貨幣|穩定幣|狗狗幣|幣安|Binance|Coinbase/i;
+  const EXTREME_WEATHER_RE = /(?:八號烈風|八號風球|九號烈風|九號風球|十號颶風|十號風球|黑雨|黑色暴雨|紅雨|紅色暴雨|極端情況|海嘯警報|超強颱風|強颱風|山泥傾瀉警告)/;
+  const ROUTINE_WEATHER_RE = /(?:天文台|氣溫|最低溫|最高溫|天氣報告|天氣提示|特別天氣提示|寒冷天氣|酷熱天氣|強烈季候風|冬季季候風|東北季候風|冷鋒|雷暴警告|黃雨|黃色暴雨|一號戒備|一號風球|三號強風|三號風球|入冬最冷|入冬以來最低|霜凍警告|結霜|乾燥警告|轉涼|轉冷|降溫|急凍|保暖|(?:降至|跌至|低見|急跌至|回升至|高達)\s*(?:約)?\d{1,2}(?:\.\d)?\s*度)/;
   const GENERIC_PREFIX_RE = /^(香港|本港|全港|內地|中國|大陸|台灣|日本|美國|英國|法國|德國|南韓|韓國|北韓|俄羅|俄烏|烏克|以色|伊朗|加沙|澳大|加拿|歐盟|聯合|警方|警務|政府|特區|特首|立法|行政|財政|海關|消防|入境|醫管|港鐵|九巴|城巴|天文|消委|廉署|金管|證監|機管|房委|教局|大埔|沙田|元朗|屯門|荃灣|葵青|旺角|油麻|尖沙|深水|觀塘|將軍|西貢|中環|金鐘|灣仔|銅鑼|北角|柴灣|九龍|新界|離島|機場|啟德|西九|紅磡|最新|突發|即時|快訊|現場|直擊|獨家|專訪|研究|調查|報告|男子|女子|男童|女童|老翁|老婦|司機|市民|網民|學生|醫生|議員|局長|司長|旅客|港人|港股|美股|新股|恒指|金價|樓市)/;
 
   const fixCategory = (it) => {
@@ -2514,8 +2649,9 @@ async function main() {
     }
     it.body = cleanTruncatedTail(stripVideoFallbackNoise(it.body || ""));
     if (!it.body || it.body.trim().length < 18 || isSystemErrorNoise(it.body)) continue;
-    if (isVideoProgramTitle(it.title) || isPromoOrBilingualNoise(it.title, it.link, it.body)) continue;
+    if (isVideoProgramTitle(it.title) || isRoutineTrafficBulletin(it.title, it.body) || isPromoOrBilingualNoise(it.title, it.link, it.body)) continue;
     if (it.needTranslate) {
+      if (isForeignSportsContent(it.origTitle || it.title, it.link, "") || isSportsContent(it.title, it.body)) continue;
       const tCn = ((it.title || "").match(/[\u4e00-\u9fa5]/g) || []).length;
       const bCn = ((it.body || "").match(/[\u4e00-\u9fa5]/g) || []).length;
       if (!it.isTranslated || tCn < 3 || bCn < 8) continue;
@@ -2531,12 +2667,13 @@ async function main() {
     const isBaseball = c === "體育" && BASEBALL_RE.test(titleBody);
     const isProperty = c === "財經" && PROPERTY_RE.test(titleBody);
     const isCrypto = c === "財經" && CRYPTO_RE.test(titleBody);
+    const isRoutineWeather = c === "港聞" && ROUTINE_WEATHER_RE.test(it.title || "") && !EXTREME_WEATHER_RE.test(titleBody);
     const prefix = getSubjectPrefix(it.title);
     const subKey = prefix ? (c === "娛樂" ? `ENT:${prefix}` : `${it.sourceName || ""}:${prefix}`) : "";
     const subLimit = c === "娛樂" ? 1 : 2;
     const mediaKey = it.statGroup || it.sourceName;
 
-    eligibleEntries.push({ it, c, isBaseball, isProperty, isCrypto, subKey, subLimit, mediaKey });
+    eligibleEntries.push({ it, c, isBaseball, isProperty, isCrypto, isRoutineWeather, subKey, subLimit, mediaKey });
   }
 
   const finalCatCount = {};
@@ -2546,15 +2683,17 @@ async function main() {
   let baseballCount = 0;
   let propertyCount = 0;
   let cryptoCount = 0;
+  let routineWeatherCount = 0;
   const deferredForQuietHours = [];
   let finalItems = [];
 
   // 第一輪：套用全站統一雙上限（防單一媒體洗版及出現 2.0）
   for (const entry of eligibleEntries) {
-    const { it, c, isBaseball, isProperty, isCrypto, subKey, subLimit, mediaKey } = entry;
+    const { it, c, isBaseball, isProperty, isCrypto, isRoutineWeather, subKey, subLimit, mediaKey } = entry;
     if (isBaseball && baseballCount >= 2) continue;
     if (isProperty && propertyCount >= 3) continue;
     if (isCrypto && cryptoCount >= 2) continue;
+    if (isRoutineWeather && routineWeatherCount >= 2) continue;
     if (subKey && (subjectCount[subKey] || 0) >= subLimit) continue;
 
     const catLimit = finalCatLimits[c] || 40;
@@ -2575,6 +2714,7 @@ async function main() {
     if (isBaseball) baseballCount++;
     if (isProperty) propertyCount++;
     if (isCrypto) cryptoCount++;
+    if (isRoutineWeather) routineWeatherCount++;
     if (subKey) subjectCount[subKey] = (subjectCount[subKey] || 0) + 1;
     finalItems.push(it);
     if (finalItems.length >= MAX_TOTAL_NEWS) break;
@@ -2583,10 +2723,11 @@ async function main() {
   // 第二輪（淡市自動補位）：若深夜或假日尚有分類未滿 280 則，自動放寬媒體上限補齊
   if (finalItems.length < MAX_TOTAL_NEWS && deferredForQuietHours.length > 0) {
     for (const entry of deferredForQuietHours) {
-      const { it, c, isBaseball, isProperty, isCrypto, subKey, subLimit } = entry;
+      const { it, c, isBaseball, isProperty, isCrypto, isRoutineWeather, subKey, subLimit } = entry;
       if (isBaseball && baseballCount >= 2) continue;
       if (isProperty && propertyCount >= 3) continue;
       if (isCrypto && cryptoCount >= 2) continue;
+      if (isRoutineWeather && routineWeatherCount >= 2) continue;
       if (subKey && (subjectCount[subKey] || 0) >= subLimit) continue;
 
       const catLimit = finalCatLimits[c] || 40;
@@ -2598,6 +2739,7 @@ async function main() {
       if (isBaseball) baseballCount++;
       if (isProperty) propertyCount++;
       if (isCrypto) cryptoCount++;
+      if (isRoutineWeather) routineWeatherCount++;
       if (subKey) subjectCount[subKey] = (subjectCount[subKey] || 0) + 1;
       finalItems.push(it);
       if (finalItems.length >= MAX_TOTAL_NEWS) break;
